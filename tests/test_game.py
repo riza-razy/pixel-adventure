@@ -1,0 +1,100 @@
+import os, sys, tempfile, unittest
+from pathlib import Path
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core import game as G
+
+
+class GameRules(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.g = G.Game(Path(self.dir.name) / "save.json")
+        self.g.new()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def at(self, pos):
+        self.g.player.x, self.g.player.y = pos
+        self.g.close()
+        self.g.talk()
+
+    def test_all_targets_reachable(self):
+        m, seen, todo = self.g.map, set(), [G.SPAWN]
+        while todo:
+            x, y = todo.pop()
+            if (x, y) not in seen and not m.blocked(x, y):
+                seen.add((x, y))
+                todo += [(x + 8, y), (x - 8, y), (x, y + 8), (x, y - 8)]
+        targets = [p for p, _ in G.NPCS.values()] + [p for _, p in G.PICKUPS.values()]
+        targets += [p for _, p in G.living.OBJECTS.values()] + [G.living.BOARD, G.CHEST] + [(x, y) for _, x, y in G.FOES]
+        for t in targets:
+            self.assertTrue(any(abs(t[0] - x) <= 8 and abs(t[1] - y) <= 8 for x, y in seen), t)
+
+    def test_collision(self):
+        for tile in "wh":
+            row, col = next((r, c) for r, line in enumerate(self.g.map.grid) for c, v in enumerate(line) if v == tile)
+            self.assertTrue(self.g.map.blocked(col * 16 + 8, row * 16 + 8))
+
+    def test_full_quest_chain_rewards_once(self):
+        g, s, elder = self.g, self.g.state, G.NPCS["Elder"][0]
+        self.at(elder)
+        self.at(G.NPCS["Traveler"][0])
+        self.assertEqual(s.gold, 10)
+        self.assertFalse(s.complete("Q001"))
+        self.at(elder)
+        for pid, (_, pos) in G.PICKUPS.items():
+            self.at(pos)
+        self.at(elder)                     # finish Q002
+        self.at(elder); self.at(elder)     # accept and finish Q003
+        self.assertEqual(s.inv["iron_sword"], 1)
+        self.at(elder)
+        s.use("iron_sword")
+        for e in g.enemies[:3]:
+            g.player.x, g.player.y = e.x, e.y
+            while e.hp > 0:
+                g.cooldown, g.stamina = 0, 100
+                g.attack()
+        self.at(elder); self.at(elder)
+        self.at(G.CHEST)
+        self.at(elder)
+        self.assertEqual([s.status(q) for q in G.QUESTS], ["Completed"] * 5)
+        gold = s.gold
+        self.at(elder)
+        self.assertEqual((s.gold, s.inv["rare_gem"]), (gold, 1))
+
+    def test_inventory_and_shop(self):
+        s = self.g.state
+        self.assertFalse(s.buy("potion"))
+        s.gold, s.hp = 50, 40
+        self.assertTrue(s.buy("potion") and s.use("potion"))
+        self.assertEqual((s.hp, s.gold, s.inv), (90, 35, {}))
+        self.assertFalse(s.sell("potion"))
+
+    def test_enemy_damage_and_game_over(self):
+        g = self.g
+        g.player.x, g.player.y = g.enemies[0].x, g.enemies[0].y
+        g.state.hp = 5
+        g.update(0.02)
+        self.assertEqual(g.screen[0], "GAME OVER")
+
+    def test_save_load_and_corrupt(self):
+        g = self.g
+        g.state.gold = 77
+        g.save()
+        g.new()
+        g.load()
+        self.assertEqual(g.state.gold, 77)
+        g.save_path.write_text("{rusak")
+        g.load()
+        self.assertTrue(g.save_path.with_suffix(".bak").exists())
+
+    def test_every_screen_draws(self):
+        for screen in (self.g.main_menu, self.g.pause, self.g.inventory, self.g.log, self.g.shop, self.g.close):
+            screen()
+            self.g.draw()
+
+
+if __name__ == "__main__":
+    unittest.main()
