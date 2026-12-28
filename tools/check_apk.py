@@ -72,7 +72,7 @@ def extract_elf(data, name):
                     )
 
 
-def _inspect_apk(source):
+def _inspect_apk(source, require_metadata=True):
     """Inspect APK and return ELF count, bad paths and results."""
 
     if isinstance(source, bytes):
@@ -82,11 +82,14 @@ def _inspect_apk(source):
         names = apk.namelist()
         name_set = set(names)
 
-        required = {"AndroidManifest.xml", "resources.arsc"}
-        missing = required - name_set
+        if require_metadata:
+            required = {"AndroidManifest.xml", "resources.arsc"}
+            missing = required - name_set
 
-        if missing:
-            raise ValueError(f"Missing APK files: {sorted(missing)}")
+            if missing:
+                raise ValueError(
+                    f"Missing APK files: {sorted(missing)}"
+                )
 
         native_files = [
             name for name in names
@@ -123,12 +126,18 @@ def _inspect_apk(source):
 def check(source):
     """Return (ELF count, paths below 16 KB alignment)."""
 
-    count, bad_paths, _ = _inspect_apk(source)
+    count, bad_paths, _ = _inspect_apk(
+        source,
+        require_metadata=False
+    )
     return count, bad_paths
 
 
 def verify_apk(path):
-    count, bad_paths, results = _inspect_apk(path)
+    count, bad_paths, results = _inspect_apk(
+        path,
+        require_metadata=True
+    )
 
     print(f"Native ELF files: {count}")
 
