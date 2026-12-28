@@ -7,13 +7,12 @@ import sys
 import tarfile
 import zipfile
 
-
 PAGE_SIZE = 16384
 ARM64_MACHINE = 183
 
 
 def inspect_elf(data):
-    """Return ELF name, architecture and smallest PT_LOAD alignment."""
+    """Return the smallest PT_LOAD alignment of an ARM64 ELF."""
 
     if len(data) < 64:
         raise ValueError("ELF header is truncated")
@@ -22,11 +21,8 @@ def inspect_elf(data):
         raise ValueError("Expected ELF64 little-endian")
 
     machine = struct.unpack_from("<H", data, 18)[0]
-
     if machine != ARM64_MACHINE:
-        raise ValueError(
-            f"Unexpected ELF architecture: {machine}"
-        )
+        raise ValueError(f"Unexpected ELF architecture: {machine}")
 
     offset = struct.unpack_from("<Q", data, 32)[0]
     entry_size, count = struct.unpack_from("<HH", data, 54)
@@ -41,14 +37,12 @@ def inspect_elf(data):
 
     for index in range(count):
         position = offset + index * entry_size
-
         kind = struct.unpack_from("<I", data, position)[0]
 
         if kind == 1:
             alignment = struct.unpack_from(
                 "<Q", data, position + 48
             )[0]
-
             alignments.append(alignment)
 
     if not alignments:
@@ -58,24 +52,19 @@ def inspect_elf(data):
 
 
 def extract_elf(data, name):
-    """Extract ELF files, including files inside p4a tar bundles."""
+    """Extract ELF files, including nested p4a tar bundles."""
 
     if data.startswith(b"\x7fELF"):
         yield name, data
         return
 
     if data.startswith(b"\x1f\x8b") or name.endswith(".tar"):
-        with tarfile.open(
-            fileobj=io.BytesIO(data),
-            mode="r:*"
-        ) as archive:
-
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
             for item in archive:
                 if not item.isfile():
                     continue
 
                 stream = archive.extractfile(item)
-
                 if stream is not None:
                     yield from extract_elf(
                         stream.read(),
@@ -83,22 +72,21 @@ def extract_elf(data, name):
                     )
 
 
-def verify_apk(path):
-    with zipfile.ZipFile(path) as apk:
+def _inspect_apk(source):
+    """Inspect APK and return ELF count, bad paths and results."""
+
+    if isinstance(source, bytes):
+        source = io.BytesIO(source)
+
+    with zipfile.ZipFile(source) as apk:
         names = apk.namelist()
         name_set = set(names)
 
-        required = {
-            "AndroidManifest.xml",
-            "resources.arsc",
-        }
-
+        required = {"AndroidManifest.xml", "resources.arsc"}
         missing = required - name_set
 
         if missing:
-            raise ValueError(
-                f"Missing APK files: {sorted(missing)}"
-            )
+            raise ValueError(f"Missing APK files: {sorted(missing)}")
 
         native_files = [
             name for name in names
@@ -109,11 +97,10 @@ def verify_apk(path):
         if not native_files:
             raise ValueError("No arm64-v8a native libraries found")
 
-        libraries = []
+        results = []
 
         for name in native_files:
             data = apk.read(name)
-
             extracted = list(extract_elf(data, name))
 
             if not extracted:
@@ -121,28 +108,36 @@ def verify_apk(path):
                     f"Could not inspect native library: {name}"
                 )
 
-            libraries.extend(extracted)
+            for elf_name, elf_data in extracted:
+                alignment = inspect_elf(elf_data)
+                results.append((elf_name, alignment))
 
-    results = []
-
-    for name, data in libraries:
-        alignment = inspect_elf(data)
-        results.append((name, alignment))
-
-    bad = [
-        (name, alignment)
-        for name, alignment in results
+    bad_paths = [
+        name for name, alignment in results
         if alignment < PAGE_SIZE
     ]
 
-    print(f"Native ELF files: {len(results)}")
+    return len(results), bad_paths, results
+
+
+def check(source):
+    """Return (ELF count, paths below 16 KB alignment)."""
+
+    count, bad_paths, _ = _inspect_apk(source)
+    return count, bad_paths
+
+
+def verify_apk(path):
+    count, bad_paths, results = _inspect_apk(path)
+
+    print(f"Native ELF files: {count}")
 
     for name, alignment in results:
         print(f"{name}: alignment={alignment}")
 
-    if bad:
+    if bad_paths:
         raise ValueError(
-            f"Libraries below 16 KB alignment: {bad}"
+            f"Libraries below 16 KB alignment: {bad_paths}"
         )
 
     print("All inspected native libraries meet 16 KB alignment.")
