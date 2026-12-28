@@ -1,38 +1,168 @@
-"""Usage: python tools/check_apk.py app.apk  -- icon present and 16 KB ELF alignment."""
-import io, struct, sys, tarfile, zipfile
+
+"""Strict APK and native ELF alignment verification."""
+
+import io
+import struct
+import sys
+import tarfile
+import zipfile
 
 
-def min_align(elf):
-    """Smallest PT_LOAD alignment of a 64-bit little-endian ELF."""
-    if elf[:6] != b"\x7fELF\x02\x01":
-        raise ValueError("not ELF64 LE")
-    off, = struct.unpack_from("<Q", elf, 32)
-    size, count = struct.unpack_from("<HH", elf, 54)
-    return min(struct.unpack_from("<Q", elf, off + i * size + 48)[0] for i in range(count)
-               if struct.unpack_from("<I", elf, off + i * size)[0] == 1)
+PAGE_SIZE = 16384
+ARM64_MACHINE = 183
 
 
-def libraries(name, data):
-    """Yield (name, bytes) of ELF files, looking inside p4a's tar archives."""
-    if data[:4] == b"\x7fELF":
+def inspect_elf(data):
+    """Return ELF name, architecture and smallest PT_LOAD alignment."""
+
+    if len(data) < 64:
+        raise ValueError("ELF header is truncated")
+
+    if data[:6] != b"\x7fELF\x02\x01":
+        raise ValueError("Expected ELF64 little-endian")
+
+    machine = struct.unpack_from("<H", data, 18)[0]
+
+    if machine != ARM64_MACHINE:
+        raise ValueError(
+            f"Unexpected ELF architecture: {machine}"
+        )
+
+    offset = struct.unpack_from("<Q", data, 32)[0]
+    entry_size, count = struct.unpack_from("<HH", data, 54)
+
+    if entry_size < 56:
+        raise ValueError("Invalid ELF program header size")
+
+    if offset + entry_size * count > len(data):
+        raise ValueError("Invalid ELF program header table")
+
+    alignments = []
+
+    for index in range(count):
+        position = offset + index * entry_size
+
+        kind = struct.unpack_from("<I", data, position)[0]
+
+        if kind == 1:
+            alignment = struct.unpack_from(
+                "<Q", data, position + 48
+            )[0]
+
+            alignments.append(alignment)
+
+    if not alignments:
+        raise ValueError("No PT_LOAD segments found")
+
+    return min(alignments)
+
+
+def extract_elf(data, name):
+    """Extract ELF files, including files inside p4a tar bundles."""
+
+    if data.startswith(b"\x7fELF"):
         yield name, data
-    elif data[:2] == b"\x1f\x8b" or name.endswith(".tar"):  # e.g. libpybundle.so
-        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
-            for item in tar:
-                if item.isfile():
-                    yield from libraries(f"{name}/{item.name}", tar.extractfile(item).read())
+        return
+
+    if data.startswith(b"\x1f\x8b") or name.endswith(".tar"):
+        with tarfile.open(
+            fileobj=io.BytesIO(data),
+            mode="r:*"
+        ) as archive:
+
+            for item in archive:
+                if not item.isfile():
+                    continue
+
+                stream = archive.extractfile(item)
+
+                if stream is not None:
+                    yield from extract_elf(
+                        stream.read(),
+                        f"{name}/{item.name}"
+                    )
 
 
-def check(path):
+def verify_apk(path):
     with zipfile.ZipFile(path) as apk:
         names = apk.namelist()
-        found = [lib for n in names if n.endswith((".so", ".tar")) for lib in libraries(n, apk.read(n))]
-    bad = [n for n, data in found if min_align(data) < 16384]
-    return len(found), bad, any("ic_launcher" in n or "/icon" in n for n in names)
+        name_set = set(names)
+
+        required = {
+            "AndroidManifest.xml",
+            "resources.arsc",
+        }
+
+        missing = required - name_set
+
+        if missing:
+            raise ValueError(
+                f"Missing APK files: {sorted(missing)}"
+            )
+
+        native_files = [
+            name for name in names
+            if name.startswith("lib/arm64-v8a/")
+            and name.endswith(".so")
+        ]
+
+        if not native_files:
+            raise ValueError("No arm64-v8a native libraries found")
+
+        libraries = []
+
+        for name in native_files:
+            data = apk.read(name)
+
+            extracted = list(extract_elf(data, name))
+
+            if not extracted:
+                raise ValueError(
+                    f"Could not inspect native library: {name}"
+                )
+
+            libraries.extend(extracted)
+
+    results = []
+
+    for name, data in libraries:
+        alignment = inspect_elf(data)
+        results.append((name, alignment))
+
+    bad = [
+        (name, alignment)
+        for name, alignment in results
+        if alignment < PAGE_SIZE
+    ]
+
+    print(f"Native ELF files: {len(results)}")
+
+    for name, alignment in results:
+        print(f"{name}: alignment={alignment}")
+
+    if bad:
+        raise ValueError(
+            f"Libraries below 16 KB alignment: {bad}"
+        )
+
+    print("All inspected native libraries meet 16 KB alignment.")
 
 
 if __name__ == "__main__":
-    libs, bad, icon = check(sys.argv[1])
-    print(f"{libs} library; di bawah 16 KB: {bad or 'tidak ada'}; entri ikon: {icon}")
-    print("Ikon: periksa juga secara visual setelah dipasang.")
-    sys.exit(1 if bad or not libs else 0)
+    if len(sys.argv) != 2:
+        print("Usage: python tools/check_apk.py app.apk")
+        sys.exit(2)
+
+    try:
+        verify_apk(sys.argv[1])
+    except (
+        OSError,
+        ValueError,
+        struct.error,
+        zipfile.BadZipFile,
+        tarfile.TarError,
+    ) as error:
+        print(f"APK verification FAILED: {error}")
+        sys.exit(1)
+
+    print("APK verification PASSED.")
