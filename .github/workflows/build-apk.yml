@@ -36,7 +36,10 @@ jobs:
         run: |
           mkdir -p "$ANDROID_SDK_ROOT/tools/bin"
           ln -sf "$(command -v sdkmanager)" "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
+          ln -sfn "$ANDROID_SDK_ROOT/cmdline-tools/22.0" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
           ln -sfn "$ANDROID_SDK_ROOT/build-tools/38.0.0-rc2" "$ANDROID_SDK_ROOT/build-tools/38.0.0rc2"
+          test -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
+          test -x "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
 
       - name: Install dependencies
         run: |
