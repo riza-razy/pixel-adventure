@@ -1,0 +1,5 @@
+{"Q001":{"title":"The Lost Traveler","desc":"Temui pengelana di desa.","need":["met",1],"gold":10},
+"Q002":{"title":"Apple Collection","desc":"Kumpulkan 5 apel.","need":["apple",5],"gold":20},
+"Q003":{"title":"Missing Sword","desc":"Temukan pedang penjaga di hutan.","need":["old_sword",1],"item":"iron_sword"},
+"Q004":{"title":"Forest Trouble","desc":"Kalahkan 3 monster hutan.","need":["kills",3],"gold":50},
+"Q005":{"title":"The Forgotten Cave","desc":"Buka peti rahasia gua.","need":["secret",1],"item":"rare_gem"}}
