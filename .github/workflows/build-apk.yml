@@ -1,21 +1,66 @@
 
-name: Build APK debug
+name: Build Greenwood Chronicles APK
 
-on: [workflow_dispatch, push]
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: greenwood-android-build
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Test and build Android APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-java@v4
+      - name: Install Python build tools
+        run: |
+          set -euo pipefail
+
+          python -m pip install --upgrade pip
+
+          python -m pip install \
+            "buildozer==1.6.0" \
+            "Cython==0.29.36" \
+            setuptools
+
+          python -m pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: |
+          set -euo pipefail
+
+          python -m compileall -q \
+            main.py config.py \
+            core entities systems ui world \
+            tools tests
+
+      - name: Run desktop tests
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -v
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
@@ -23,53 +68,141 @@ jobs:
       - name: Set Android SDK location
         run: |
           SDK="$HOME/.buildozer/android/platform/android-sdk"
+
           mkdir -p "$SDK"
+
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
       - name: Install Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;38.0.0-rc2'
+          packages: >-
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
 
-      - name: Fix Buildozer SDK paths
+      - name: Configure SDK paths
         run: |
-          mkdir -p "$ANDROID_SDK_ROOT/tools/bin"
-          ln -sf "$(command -v sdkmanager)" "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
-          ln -sfn "$ANDROID_SDK_ROOT/cmdline-tools/22.0" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
-          ln -sfn "$ANDROID_SDK_ROOT/build-tools/38.0.0-rc2" "$ANDROID_SDK_ROOT/build-tools/38.0.0rc2"
-          test -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
-          test -x "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
+          set -euo pipefail
 
-      - name: Install dependencies
+          SDK="$ANDROID_SDK_ROOT"
+          CMD="$SDK/cmdline-tools"
+
+          mkdir -p "$SDK/tools/bin"
+
+          if [ ! -x "$CMD/latest/bin/sdkmanager" ]; then
+            FOUND="$(
+              find "$CMD" \
+                -mindepth 2 -maxdepth 2 \
+                -type f -name sdkmanager \
+                -printf '%h\n' |
+              sed 's#/bin$##' |
+              sort -V |
+              tail -n 1
+            )"
+
+            test -n "$FOUND"
+            ln -sfn "$FOUND" "$CMD/latest"
+          fi
+
+          SDKMANAGER="$(command -v sdkmanager)"
+          test -n "$SDKMANAGER"
+
+          ln -sf "$SDKMANAGER" "$SDK/tools/bin/sdkmanager"
+
+          test -x "$CMD/latest/bin/sdkmanager"
+          test -x "$SDK/tools/bin/sdkmanager"
+          test -x "$SDK/build-tools/36.0.0/aapt"
+          test -x "$SDK/build-tools/36.0.0/zipalign"
+
+      - name: Install system dependencies
         run: |
+          set -euo pipefail
+
           sudo apt-get update
-          sudo apt-get install -y zip unzip autoconf automake libtool libtool-bin libltdl-dev pkg-config cmake libffi-dev libssl-dev zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 autopoint gettext
-          pip install buildozer "cython==0.29.36" setuptools
 
-      - name: Build APK
+          sudo apt-get install -y \
+            ant \
+            autoconf \
+            automake \
+            autopoint \
+            build-essential \
+            cmake \
+            gettext \
+            git \
+            lbzip2 \
+            libffi-dev \
+            libltdl-dev \
+            libncurses5-dev \
+            libncursesw5-dev \
+            libssl-dev \
+            libtinfo6 \
+            libtool \
+            libtool-bin \
+            make \
+            patch \
+            pkg-config \
+            unzip \
+            wget \
+            zip \
+            zlib1g-dev
+
+      - name: Build Android APK
         run: |
-          set -o pipefail
+          set -euo pipefail
+
           buildozer -v android debug 2>&1 | tee build.log
 
       - name: Verify APK
         if: success()
         run: |
           set -euo pipefail
-          APK=$(find bin -maxdepth 1 -name '*.apk' -print -quit)
-          test -n "$APK"
-          BT="$ANDROID_SDK_ROOT/build-tools/38.0.0rc2"
-          sha256sum "$APK"
-          "$BT/aapt" dump badging "$APK"
-          "$BT/zipalign" -c -P 16 4 "$APK"
-          python tools/check_apk.py "$APK" | tee verify.txt
 
-      - uses: actions/upload-artifact@v4
+          APK="$(
+            find bin -maxdepth 1 \
+              -type f -name '*.apk' \
+              -print -quit
+          )"
+
+          test -n "$APK"
+
+          BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+
+          sha256sum "$APK"
+
+          "$BT/aapt" dump badging "$APK" \
+            | tee badging.txt
+
+          grep -Fq \
+            "package: name='org.greenwood.pixeladventure'" \
+            badging.txt
+
+          grep -Fq \
+            "application-label:'Greenwood Chronicles'" \
+            badging.txt
+
+          grep -Eq \
+            "^application-icon-[0-9]+:" \
+            badging.txt
+
+          grep -Fq \
+            "native-code: 'arm64-v8a'" \
+            badging.txt
+
+          "$BT/zipalign" -c -P 16 4 "$APK"
+
+          python tools/check_apk.py "$APK" \
+            | tee verify.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: greenwood-apk
+          name: greenwood-chronicles-apk
           path: |
             bin/*.apk
             build.log
+            badging.txt
             verify.txt
           if-no-files-found: warn
