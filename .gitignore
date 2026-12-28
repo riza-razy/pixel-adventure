@@ -1,0 +1,40 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Buildozer
+.buildozer/
+bin/
+build/
+dist/
+
+# Android outputs
+*.apk
+*.aab
+*.ap_
+
+# Local save data
+save.json
+save.prev
+save.bak*
+settings.json
+
+# Logs
+*.log
+
+# Signing credentials
+*.keystore
+*.jks
+
+# OS files
+.DS_Store
+Thumbs.db
