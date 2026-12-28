@@ -44,7 +44,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zip unzip autoconf automake libtool libtool-bin pkg-config cmake libffi-dev libssl-dev zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 autopoint gettext
+          sudo apt-get install -y zip unzip autoconf automake libtool libtool-bin libltdl-dev pkg-config cmake libffi-dev libssl-dev zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 autopoint gettext
           pip install buildozer "cython==0.29.36" setuptools
 
       - name: Build APK
