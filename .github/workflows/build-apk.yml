@@ -32,24 +32,14 @@ jobs:
       - name: Install Python build tools
         run: |
           set -euo pipefail
-
           python -m pip install --upgrade pip
-
-          python -m pip install \
-            "buildozer==1.6.0" \
-            "Cython==0.29.36" \
-            setuptools
-
+          python -m pip install "buildozer==1.6.0" "Cython==0.29.36" setuptools
           python -m pip install -r requirements.txt
 
       - name: Check Python syntax
         run: |
           set -euo pipefail
-
-          python -m compileall -q \
-            main.py config.py \
-            core entities systems ui world \
-            tools tests
+          python -m compileall -q main.py config.py core entities systems ui world tools tests
 
       - name: Run desktop tests
         env:
@@ -68,9 +58,7 @@ jobs:
       - name: Set Android SDK location
         run: |
           SDK="$HOME/.buildozer/android/platform/android-sdk"
-
           mkdir -p "$SDK"
-
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
@@ -91,27 +79,25 @@ jobs:
 
           mkdir -p "$SDK/tools/bin"
 
-          if [ ! -x "$CMD/latest/bin/sdkmanager" ]; then
-            FOUND="$(
-              find "$CMD" \
-                -mindepth 2 -maxdepth 2 \
-                -type f -name sdkmanager \
-                -printf '%h\n' |
-              sed 's#/bin$##' |
-              sort -V |
-              tail -n 1
-            )"
+          FOUND="$(
+            find "$CMD" \
+              -mindepth 3 -maxdepth 3 \
+              -type f -name sdkmanager \
+              -printf '%h\n' |
+            sed 's#/bin$##' |
+            sort -V |
+            tail -n 1
+          )"
 
-            test -n "$FOUND"
-            ln -sfn "$FOUND" "$CMD/latest"
-          fi
+          test -n "$FOUND"
 
-          SDKMANAGER="$(command -v sdkmanager)"
-          test -n "$SDKMANAGER"
+          ln -sfn "$FOUND" "$CMD/latest"
 
-          ln -sf "$SDKMANAGER" "$SDK/tools/bin/sdkmanager"
+          SDKMANAGER="$CMD/latest/bin/sdkmanager"
 
-          test -x "$CMD/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          ln -sfn "$SDKMANAGER" "$SDK/tools/bin/sdkmanager"
+
           test -x "$SDK/tools/bin/sdkmanager"
           test -x "$SDK/build-tools/36.0.0/aapt"
           test -x "$SDK/build-tools/36.0.0/zipalign"
@@ -119,39 +105,16 @@ jobs:
       - name: Install system dependencies
         run: |
           set -euo pipefail
-
           sudo apt-get update
-
           sudo apt-get install -y \
-            ant \
-            autoconf \
-            automake \
-            autopoint \
-            build-essential \
-            cmake \
-            gettext \
-            git \
-            lbzip2 \
-            libffi-dev \
-            libltdl-dev \
-            libncurses5-dev \
-            libncursesw5-dev \
-            libssl-dev \
-            libtinfo6 \
-            libtool \
-            libtool-bin \
-            make \
-            patch \
-            pkg-config \
-            unzip \
-            wget \
-            zip \
-            zlib1g-dev
+            ant autoconf automake autopoint build-essential cmake \
+            gettext git lbzip2 libffi-dev libltdl-dev libncurses5-dev \
+            libncursesw5-dev libssl-dev libtinfo6 libtool libtool-bin \
+            make patch pkg-config unzip wget zip zlib1g-dev
 
       - name: Build Android APK
         run: |
           set -euo pipefail
-
           buildozer -v android debug 2>&1 | tee build.log
 
       - name: Verify APK
@@ -166,34 +129,19 @@ jobs:
           )"
 
           test -n "$APK"
-
           BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
 
           sha256sum "$APK"
+          "$BT/aapt" dump badging "$APK" | tee badging.txt
 
-          "$BT/aapt" dump badging "$APK" \
-            | tee badging.txt
-
-          grep -Fq \
-            "package: name='org.greenwood.pixeladventure'" \
-            badging.txt
-
-          grep -Fq \
-            "application-label:'Greenwood Chronicles'" \
-            badging.txt
-
-          grep -Eq \
-            "^application-icon-[0-9]+:" \
-            badging.txt
-
-          grep -Fq \
-            "native-code: 'arm64-v8a'" \
-            badging.txt
+          grep -Fq "package: name='org.greenwood.pixeladventure'" badging.txt
+          grep -Fq "application-label:'Greenwood Chronicles'" badging.txt
+          grep -Eq "^application-icon-[0-9]+:" badging.txt
+          grep -Fq "native-code: 'arm64-v8a'" badging.txt
 
           "$BT/zipalign" -c -P 16 4 "$APK"
 
-          python tools/check_apk.py "$APK" \
-            | tee verify.txt
+          python tools/check_apk.py "$APK" | tee verify.txt
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
