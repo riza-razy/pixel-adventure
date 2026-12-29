@@ -9,7 +9,9 @@ class Pygame261Recipe(Pygame2Recipe):
     url = "https://github.com/pygame/pygame/archive/refs/tags/2.6.1.tar.gz"
 
     depends = Pygame2Recipe.depends + ["numpy"]
-    hostpython_prerequisites = ["cython"]
+
+    # Pygame 2.6.1 belum kompatibel dengan Cython 3.x.
+    hostpython_prerequisites = ["cython==0.29.36"]
 
     def prebuild_arch(self, arch):
         super().prebuild_arch(arch)
