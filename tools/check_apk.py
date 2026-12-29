@@ -1,11 +1,12 @@
-
 """Strict APK and native ELF alignment verification."""
 
+import gzip
 import io
 import struct
 import sys
 import tarfile
 import zipfile
+import zlib
 
 PAGE_SIZE = 16384
 ARM64_MACHINE = 183
@@ -51,15 +52,40 @@ def inspect_elf(data):
     return min(alignments)
 
 
+def _open_tar(data):
+    """Open a TAR archive without assuming gzip means TAR."""
+    try:
+        return tarfile.open(
+            fileobj=io.BytesIO(data),
+            mode="r:"
+        )
+    except tarfile.ReadError:
+        return None
+
+
 def extract_elf(data, name):
-    """Extract ELF files, including nested p4a tar bundles."""
+    """Extract ELF files from raw, gzip, and nested TAR data."""
 
     if data.startswith(b"\x7fELF"):
         yield name, data
         return
 
-    if data.startswith(b"\x1f\x8b") or name.endswith(".tar"):
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+    if data.startswith(b"\x1f\x8b"):
+        try:
+            data = gzip.decompress(data)
+        except (OSError, EOFError, zlib.error) as error:
+            raise ValueError(
+                f"Invalid or truncated gzip data in {name}: {error}"
+            ) from error
+
+        if data.startswith(b"\x7fELF"):
+            yield name, data
+            return
+
+    archive = _open_tar(data)
+
+    if archive is not None:
+        with archive:
             for item in archive:
                 if not item.isfile():
                     continue
@@ -70,6 +96,15 @@ def extract_elf(data, name):
                         stream.read(),
                         f"{name}/{item.name}"
                     )
+        return
+
+    if name.endswith(".so"):
+        raise ValueError(
+            f"Native library is neither ELF nor a valid TAR bundle: {name}"
+        )
+
+    if name.lower().endswith((".tar", ".tar.gz", ".tgz")):
+        raise ValueError(f"Invalid TAR archive: {name}")
 
 
 def _inspect_apk(source, require_metadata=True):
@@ -112,7 +147,13 @@ def _inspect_apk(source, require_metadata=True):
                 )
 
             for elf_name, elf_data in extracted:
-                alignment = inspect_elf(elf_data)
+                try:
+                    alignment = inspect_elf(elf_data)
+                except ValueError as error:
+                    raise ValueError(
+                        f"{elf_name}: {error}"
+                    ) from error
+
                 results.append((elf_name, alignment))
 
     bad_paths = [
