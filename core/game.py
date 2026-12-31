@@ -1,5 +1,6 @@
 import math
 import os
+import time
 import pygame
 import config
 from core import input as controls
@@ -67,6 +68,7 @@ class Game:
         self.big_font = pygame.font.Font(None, 28)
         self.texts = {}
         self.clock = pygame.time.Clock()
+        self.profile_values = (0.0, 0.0, 0.0)
         self.save_path = save_path or save.default_path()
         self.plain, self.camera, self.joystick = TileMap([p for _, p in PICKUPS.values()] + [f[1:] for f in FOES]
                                              + [p for _, p in living.OBJECTS.values()]), Camera(), Joystick()
@@ -771,6 +773,16 @@ class Game:
             for img, (x, y) in icons:
                 self.hi.blit(img, (2 * x, 2 * y))
             c = self.hi
+        # Temporary profiler overlay: frame timing only; no gameplay state is changed.
+        update_ms, draw_ms, fps = self.profile_values
+        scale = 2 if self.hi else 1
+        profile = self.font.render(f"FPS {fps:.1f}  U {update_ms:.1f}  D {draw_ms:.1f} ms", False,
+                                   (255, 255, 255))
+        if scale == 2:
+            profile = pygame.transform.scale(profile, (profile.get_width() * 2, profile.get_height() * 2))
+        pygame.draw.rect(c, (0, 0, 0), (2 * scale, 2 * scale, profile.get_width() + 4 * scale,
+                                       profile.get_height() + 4 * scale))
+        c.blit(profile, (4 * scale, 4 * scale))
         if self.fade and not self.death:
             veil = pygame.Surface(c.get_size())
             veil.fill((0, 0, 0))
@@ -787,6 +799,11 @@ class Game:
             dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
             for event in pygame.event.get():
                 self.handle(event)
+            started = time.perf_counter()
             self.update(dt)
+            updated = time.perf_counter()
             self.draw()
+            drawn = time.perf_counter()
+            self.profile_values = ((updated - started) * 1000, (drawn - updated) * 1000,
+                                   self.clock.get_fps())
         pygame.quit()
