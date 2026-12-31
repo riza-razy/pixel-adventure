@@ -130,5 +130,8 @@ class TileMap:
         for row in range(cam.y // T, min(self.rows, (cam.y + config.HEIGHT) // T + 1)):
             for col in range(cam.x // T, min(self.cols, (cam.x + config.WIDTH) // T + 1)):
                 surface.blit(self.cache[self.grid[row][col]], (col * T - cam.x, row * T - cam.y))
+        view = pygame.Rect(cam.x, cam.y, config.WIDTH, config.HEIGHT)
         for picture, (px, py) in self.pictures:
-            surface.blit(picture, (px - cam.x, py - cam.y))
+            bounds = pygame.Rect(px, py, *picture.get_size())
+            if bounds.colliderect(view):
+                surface.blit(picture, (px - cam.x, py - cam.y))
