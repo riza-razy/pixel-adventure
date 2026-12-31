@@ -681,21 +681,25 @@ class Game:
             return rect
 
         def sprite(name, pos, w=None, index=0):
+            # Reject clearly off-screen objects before atlas lookup or frame selection.
+            # The generous margin preserves large sprites that overlap the viewport.
+            centre = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
+            if not c.get_rect().inflate(128, 128).collidepoint(centre):
+                return None
             if self.hi:
                 if name in atlas.CHARACTERS:
                     img = atlas.character(name, "down", False, self.effects.clock)
                 else:
                     img = atlas.sprite("apple_small" if name == "apple" else name)
                 if img:
-                    # Atlas sprites are rendered at 2x; cull using their logical bounds.
                     rect = pygame.Rect(0, 0, max(1, img.get_width() // 2), max(1, img.get_height() // 2))
-                    rect.center = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
+                    rect.center = centre
                     if rect.colliderect(c.get_rect()):
                         self.hi.blit(img, img.get_rect(center=(2 * rect.centerx, 2 * rect.centery)))
                     return img
             img = assets.frame(name, index, w) if w else assets.image(name)
             if img:
-                rect = img.get_rect(center=(round(pos[0]) - cam.x, round(pos[1]) - cam.y))
+                rect = img.get_rect(center=centre)
                 if rect.colliderect(c.get_rect()):
                     c.blit(img, rect)
             return img
