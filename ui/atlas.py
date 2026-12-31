@@ -59,8 +59,16 @@ def load():
     return bool(_sheets)
 
 
+_cells = {}
+
+
 def cell(sheet, x, y, w=CELL, h=CELL):
-    return _sheets[sheet].subsurface((x, y, w, h))
+    """Return a cached atlas view; avoid allocating a new Surface wrapper per draw."""
+    key = (sheet, x, y, w, h)
+    view = _cells.get(key)
+    if view is None:
+        view = _cells[key] = _sheets[sheet].subsurface((x, y, w, h))
+    return view
 
 
 def sprite(name):
