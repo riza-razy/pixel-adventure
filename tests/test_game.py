@@ -108,6 +108,22 @@ class GameRules(unittest.TestCase):
         self.assertIs(fade, self.g.fade_surface((16, 16), 200))
         self.assertEqual(fade.get_alpha(), 200)
 
+    def test_atlas_cells_are_cached(self):
+        sheet = G.pygame.Surface((8, 8), G.pygame.SRCALPHA)
+        old_sheets = G.atlas._sheets
+        key = ("test_cache", 1, 1, 3, 3)
+        old_cell = G.atlas._cells.pop(key, None)
+        try:
+            G.atlas._sheets = {"test_cache": sheet}
+            first = G.atlas.cell(*key)
+            second = G.atlas.cell(*key)
+            self.assertIs(first, second)
+        finally:
+            G.atlas._sheets = old_sheets
+            G.atlas._cells.pop(key, None)
+            if old_cell is not None:
+                G.atlas._cells[key] = old_cell
+
     def test_effect_particles_update_in_place(self):
         effects = G.living.Effects()
         particles = [[10, 20, 0.1], [30, 40, 0.5]]
