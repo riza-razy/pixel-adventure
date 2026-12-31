@@ -636,10 +636,12 @@ class Game:
 
     def scaled_surface(self, source, size):
         """Scale into a reusable destination Surface instead of allocating every frame."""
-        target = self._scaled_surfaces.get(size)
+        alpha = bool(source.get_flags() & pygame.SRCALPHA)
+        key = (size, alpha)
+        target = self._scaled_surfaces.get(key)
         if target is None:
-            flags = pygame.SRCALPHA if source.get_flags() & pygame.SRCALPHA else 0
-            target = self._scaled_surfaces[size] = pygame.Surface(size, flags, 32)
+            flags = pygame.SRCALPHA if alpha else 0
+            target = self._scaled_surfaces[key] = pygame.Surface(size, flags, 32)
         pygame.transform.scale(source, size, target)
         return target
 
