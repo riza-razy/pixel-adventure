@@ -643,7 +643,9 @@ class Game:
             source = pygame.Rect(2 * cam.x, 2 * cam.y, self.hi.get_width(), self.hi.get_height())
             self.hi.blit(self.map.art, (0, 0), source)
             c.fill((0, 0, 0, 0))
-            self.effects.ground(c, self.map, cam)
+            if self.options["effects"] == "on":
+                if self.options["effects"] == "on":
+                self.effects.ground(c, self.map, cam)
             self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
             c.fill((0, 0, 0, 0))
         else:
@@ -715,7 +717,7 @@ class Game:
                 self.player.draw(c, cam, self.swing, self.hurt_time, fallen)
         if self.swing:
             pygame.draw.circle(c, (255, 255, 200), (round(self.player.x) - cam.x, round(self.player.y) - cam.y), 16, 1)
-        if plain:
+        if plain and self.options["effects"] == "on":
             self.effects.sky(c)
         c.fill((200, 50, 50), (4, 4, max(0, self.state.hp), 5))
         c.fill((220, 190, 60), (4, 11, int(self.stamina), 3))
