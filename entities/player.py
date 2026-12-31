@@ -1,6 +1,6 @@
 import pygame
 import config
-from ui import assets
+from ui import assets, atlas
 
 
 def make_frame(step, bob):
@@ -78,3 +78,19 @@ class Player:
         surface.blit(img, (x - 6, y - 8))
         if attack:
             pygame.draw.line(surface, (240, 240, 250), (x + dx * 6, y + dy * 8), (x + dx * 14, y + dy * 16), 2)
+
+    def draw_atlas(self, surface, camera, attack=0, hurt=0, fallen=0):
+        dx, dy = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}[self.facing]
+        img = atlas.character("rookie", self.facing, self.moving, self.time)
+        x, y = 2 * (round(self.x) - camera.x), 2 * (round(self.y) - camera.y)
+        if attack:  # lunge; the sword is part of the sprite
+            x, y = x + dx * 4, y + dy * 4
+        if hurt:
+            img = img.copy()
+            img.fill((255, 90, 90), special_flags=pygame.BLEND_RGB_MULT)
+            x += 2 if int(hurt * 30) % 2 else -2
+        if fallen:
+            img = pygame.transform.rotate(img, 90 * min(1.0, fallen * 1.5))
+        surface.blit(img, img.get_rect(center=(x, y)))
+        if attack:
+            pygame.draw.line(surface, (240, 240, 250), (x + dx * 12, y + dy * 16), (x + dx * 28, y + dy * 32), 3)

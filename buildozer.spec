@@ -10,10 +10,10 @@ source.dir = .
 source.include_exts = py,json,png,mp3
 source.exclude_dirs = tests,tools,android,assets/branding,p4a-recipes,__pycache__
 
-version = 0.5.5
+version = 0.7.0
 
 icon.filename = %(source.dir)s/assets/branding/greenwood_chronicles_icon.png
-presplash.filename = %(source.dir)s/assets/sprites/presplash.png
+presplash.filename = %(source.dir)s/assets/atlas/greenwood_splash_1920x1080.png
 
 requirements = python3==3.11.9,hostpython3==3.11.9,pygame
 

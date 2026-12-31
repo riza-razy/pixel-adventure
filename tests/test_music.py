@@ -31,7 +31,7 @@ class MusicTests(unittest.TestCase):
     def test_versions_agree(self):
         with open("buildozer.spec") as spec:
             self.assertIn(f"\nversion = {config.VERSION}\n", spec.read())
-        self.assertEqual(config.VERSION, "0.5.5")
+        self.assertEqual(config.VERSION, "0.7.0")
 
 
 if __name__ == "__main__":

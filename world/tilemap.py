@@ -1,6 +1,6 @@
 import pygame
 import config
-from ui import assets
+from ui import assets, atlas
 from world.plain_map import GRID
 
 T = 16
@@ -52,6 +52,12 @@ class TileMap:
                 for y in range(T):
                     if rock.get_at((x, y)) != grass.get_at((x, y)):
                         self.cache["q"].set_at((x, y), rock.get_at((x, y)))
+        self.art = None
+        if atlas.load():
+            self.art = atlas.render_map(g)
+            if old:  # no ruined house in the atlases: keep the drawn one
+                x, y = self._corner(old)
+                self.art.blit(pygame.transform.scale(self._old_house(), (8 * T, 6 * T)), (2 * x, 2 * y))
         self.mini = pygame.Surface((self.cols, self.rows))
         for y, row in enumerate(g):
             for x, k in enumerate(row):

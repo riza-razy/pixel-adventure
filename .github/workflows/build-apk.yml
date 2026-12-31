@@ -24,6 +24,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check project files
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 -c 'import config; print(config.VERSION)')"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          grep -qx "version = $VERSION" buildozer.spec ||
+            { echo "::error::Versi config.py dan buildozer.spec berbeda"; exit 1; }
+          for f in characters terrain_atlas objects_atlas items_atlas ui_atlas menu_bg_1920x1080 splash_1920x1080; do
+            test -f "assets/atlas/greenwood_$f.png" ||
+              { echo "::error::Atlas hilang: greenwood_$f.png"; exit 1; }
+          done
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -115,7 +127,13 @@ jobs:
       - name: Build Android APK
         run: |
           set -euo pipefail
-          buildozer -v android debug 2>&1 | tee build.log
+          if ! buildozer -v android debug 2>&1 | tee build.log; then
+            echo "::error::Buildozer gagal. Lihat akhir build.log."
+            echo "::group::Baris error"
+            grep -niE 'error:|failed|exception' build.log | tail -n 60 || true
+            echo "::endgroup::"
+            exit 1
+          fi
 
       - name: Verify APK
         if: success()
@@ -128,13 +146,14 @@ jobs:
               -print -quit
           )"
 
-          test -n "$APK"
+          test -n "$APK" || { echo "::error::APK tidak ditemukan di bin/"; exit 1; }
           BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
 
           sha256sum "$APK"
           "$BT/aapt" dump badging "$APK" | tee badging.txt
 
           grep -Fq "package: name='org.greenwood.pixeladventure'" badging.txt
+          grep -Fq "versionName='$APP_VERSION'" badging.txt
           grep -Fq "application-label:'Greenwood Chronicles'" badging.txt
           grep -Eq "^application-icon-[0-9]+:" badging.txt
           grep -Fq "native-code: 'arm64-v8a'" badging.txt
@@ -143,11 +162,21 @@ jobs:
 
           python tools/check_apk.py "$APK" | tee verify.txt
 
+      - name: Summarize failure
+        if: failure()
+        run: |
+          {
+            echo "## Build gagal"
+            echo '```'
+            tail -n 40 build.log 2>/dev/null || echo "Gagal sebelum tahap Buildozer; lihat log langkah di atas."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: greenwood-chronicles-apk
+          name: greenwood-chronicles-apk-debug-${{ github.run_number }}
           path: |
             bin/*.apk
             build.log
