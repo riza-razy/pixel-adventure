@@ -108,6 +108,17 @@ class GameRules(unittest.TestCase):
         self.assertIs(fade, self.g.fade_surface((16, 16), 200))
         self.assertEqual(fade.get_alpha(), 200)
 
+    def test_effect_particles_update_in_place(self):
+        effects = G.living.Effects()
+        particles = [[10, 20, 0.1], [30, 40, 0.5]]
+        effects.dust = particles
+        player = self.g.player
+        player.moving = False
+        effects.update(0.2, player)
+        self.assertIs(effects.dust, particles)
+        self.assertEqual(len(effects.dust), 1)
+        self.assertAlmostEqual(effects.dust[0][2], 0.3)
+
     def test_every_screen_draws(self):
         for screen in (self.g.main_menu, self.g.pause, self.g.inventory, self.g.log, self.g.shop, self.g.close):
             screen()
