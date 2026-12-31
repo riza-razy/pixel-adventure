@@ -30,6 +30,7 @@ class Base(unittest.TestCase):
         self.g.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_AC_BACK))
 
     def kill(self, e):
+        self.g.set_world("cave" if e.kind.startswith("Cave") else "plain")
         while e.hp > 0:
             self.g.player.x, self.g.player.y = e.x, e.y
             self.g.cooldown, self.g.stamina = 0, 100

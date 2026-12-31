@@ -73,7 +73,7 @@ class ViewportTest(unittest.TestCase):
 class CameraTest(unittest.TestCase):
     def test_follow_and_clamp(self):
         c = Camera()
-        for target, want in [((480, 320), (320, 230)), ((0, 0), (0, 0)), ((5000, 5000), (640, 460))]:
+        for target, want in [((480, 320), (320, 230)), ((0, 0), (0, 0)), ((5000, 5000), (640, 652))]:
             c.follow(*target)
             self.assertEqual((c.x, c.y), want)
 

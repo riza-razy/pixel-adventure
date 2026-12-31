@@ -5,6 +5,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pygame
 from core import game as G
+from tests import worlds
 from systems import save
 from systems.state import ITEMS
 from ui import assets
@@ -30,13 +31,16 @@ class V4(unittest.TestCase):
         for q in living.SIDE:
             living.board_action(s, q)
         for pos in [p for _, p in living.OBJECTS.values()] + [G.NPCS[n][0] for n in G.HINTS]:
+            worlds.enter(g, G, pos)
             g.player.x, g.player.y = pos
             g.close()
             g.talk()
         for left, top, right, bottom in living.REGIONS.values():
             living.discover(s, (left + right) / 2, (top + bottom) / 2)
         for e in g.enemies[4:]:
+            worlds.enter(g, G, enemy=e)
             g.player.x, g.player.y = e.x, e.y
+            worlds.enter(self.g, G, enemy=e)
             while e.hp > 0:
                 g.cooldown, g.stamina = 0, 100
                 g.attack()

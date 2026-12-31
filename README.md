@@ -1,4 +1,4 @@
-## Android
+# Greenwood Chronicles 0.5.5
 
 Greenwood Chronicles menggunakan Buildozer dan
 python-for-android untuk membuat APK Android.
