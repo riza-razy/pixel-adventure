@@ -9,33 +9,44 @@ from entities.player import Player
 from systems import save, settings
 from systems.audio import Audio
 from systems.state import ITEMS, PRICES, QUESTS, SELL, State
-from ui import assets
+from ui import assets, atlas
 from ui.joystick import Joystick
-from world import living
+from world import cave_map, living
+from world.plain_map import DOOR
 from world.tilemap import T, TileMap
 
-SPAWN = (480, 344)
-NPCS = {"Elder": ((448, 328), (240, 220, 90)), "Traveler": ((200, 336), (80, 200, 220)),
-        "Merchant": ((608, 336), (220, 120, 220)),
-        "Guard": ((700, 344), (80, 100, 170)), "Villager": ((320, 352), (90, 160, 90)),
-        "Hermit": ((360, 520), (130, 110, 90))}
+SPAWN = (488, 488)
+NPCS = {"Elder": ((456, 456), (240, 220, 90)), "Traveler": ((200, 504), (80, 200, 220)),
+        "Merchant": ((552, 472), (220, 120, 220)),
+        "Guard": ((616, 280), (80, 100, 170)), "Villager": ((456, 552), (90, 160, 90)),
+        "Hermit": ((808, 680), (130, 110, 90))}
 HINTS = {"Guard": ("Kelelawar mengganggu gua.", "Gua aman berkatmu!", "S009"),
          "Villager": ("Herba tumbuh di selatan dan barat.", "Obatnya manjur, terima kasih!", "S006"),
          "Hermit": ("Lembah tenggara menyimpan harta.", "Kau pemburu harta sejati.", "S010")}
 PICKUPS = {f"apple{i}": ("apple", (c * T + 8, r * T + 8)) for i, (c, r) in
-           enumerate(((8, 6), (14, 12), (20, 4), (25, 10), (35, 8), (12, 18), (37, 14)))}
-PICKUPS["sword"] = ("old_sword", (72, 56))
-PICKUPS["hidden"] = ("potion", (120, 424))  # hidden under a bush by the lake
-CHEST = (792, 88)
-FOES = (("Forest Slime", 160, 128), ("Forest Slime", 376, 168), ("Wild Mushroom", 560, 120),
-        ("Wild Mushroom", 264, 72), ("Cave Guardian", 792, 136),
-        ("Cave Bat", 720, 180), ("Cave Bat", 856, 180))
+           enumerate(((18, 16), (26, 16), (33, 11), (35, 8), (12, 24), (21, 24), (30, 9)))}
+PICKUPS["sword"] = ("old_sword", (360, 136))
+PICKUPS["hidden"] = ("potion", (328, 648))  # hidden under a bush by the old house
+CHEST = (240, 272)  # inside the cave
+FOES = (("Forest Slime", 344, 328), ("Forest Slime", 536, 232), ("Wild Mushroom", 296, 424),
+        ("Wild Mushroom", 456, 184), ("Cave Guardian", 240, 224), ("Cave Bat", 120, 184), ("Cave Bat", 360, 184))
+CAVE_OBJECTS = {"crystal0", "crystal1", "chest_cave", "clue2"}
+MENU = "PIXEL ADVENTURE"
 ACTIONS = {"ATK": (296, 148), "TALK": (258, 154), "BAG": (296, 108), "LOG": (258, 114)}
 FOREST = ("Forest Slime", "Wild Mushroom")  # the monsters Q004 counts
 AUTOSAVE, FADE, DEATH = 20.0, 0.15, 0.9  # seconds
 # Looked up by name: the Android recipe ships an older pygame that may lack some.
 LEAVE = tuple(t for t in (getattr(pygame, n, None) for n in ("WINDOWFOCUSLOST", "APP_WILLENTERBACKGROUND")) if t is not None)
 RESIZED = getattr(pygame, "WINDOWSIZECHANGED", None)
+
+
+def atlas_menu(size):
+    if size not in _menu:
+        _menu[size] = pygame.transform.scale(atlas._sheets["menu"], size)
+    return _menu[size]
+
+
+_menu = {}
 
 
 class Game:
@@ -49,13 +60,17 @@ class Game:
         size = (0, 0) if config.IS_ANDROID else config.WINDOW_SIZE
         self.window = pygame.display.set_mode(size, flags)
         pygame.display.set_caption("Pixel Adventure")
-        self.canvas = pygame.Surface((config.WIDTH, config.HEIGHT))
+        self.canvas = pygame.Surface((config.WIDTH, config.HEIGHT), pygame.SRCALPHA)
+        self.hi_surface = pygame.Surface((config.WIDTH * atlas.S, config.HEIGHT * atlas.S))
+        self.hi = None
         self.font = pygame.font.Font(None, 14)
+        self.big_font = pygame.font.Font(None, 28)
         self.texts = {}
         self.clock = pygame.time.Clock()
         self.save_path = save_path or save.default_path()
-        self.map, self.camera, self.joystick = TileMap([p for _, p in PICKUPS.values()] + [f[1:] for f in FOES]
+        self.plain, self.camera, self.joystick = TileMap([p for _, p in PICKUPS.values()] + [f[1:] for f in FOES]
                                              + [p for _, p in living.OBJECTS.values()]), Camera(), Joystick()
+        self.cave = TileMap(grid=cave_map.GRID)
         self.settings_path = self.save_path.with_name("settings.json")
         self.options = settings.load(self.settings_path)
         self.audio = Audio()
@@ -78,6 +93,9 @@ class Game:
             cols = 2 if len(buttons) > 5 else 1
             w = 150 if cols == 2 else 180
             x = 160 - w * cols // 2 + (i % cols) * w
+            if title.startswith(MENU):
+                rows.append((pygame.Rect(176, 44 + i * 24, 128, 21), label, action))
+                continue
             rows.append((pygame.Rect(x + 2, 24 + 12 * len(lines) + (i // cols) * 22, w - 4, 20), label, action))
         self.screen = (title, lines, rows)
 
@@ -116,11 +134,11 @@ class Game:
         if not self.playing or self.state.hp <= 0:
             return True
         if not force and self.state.hp < 25 and any(
-                e.hp > 0 and e.state in ("chase", "attack") for e in self.enemies):
+                e.hp > 0 and e.state in ("chase", "attack") for e in self.local_enemies()):
             return True  # keep the last safe save instead of a near-death one
         self.autosave_time = 0.0
         try:
-            save.save(self.save_path, self.state, [self.player.x, self.player.y])
+            save.save(self.save_path, self.state, [self.player.x, self.player.y], self.world, self.outside)
             return True
         except OSError:
             self.notify("Autosave gagal")
@@ -145,7 +163,7 @@ class Game:
         if save.exists(self.save_path):
             buttons.append(("Continue", self.load))
         buttons += [("Settings", lambda: self.settings_menu(self.main_menu)), ("Credits", self.credits), ("Exit", self.quit)]
-        self.panel(f"PIXEL ADVENTURE v{config.VERSION}", buttons, back=self.confirm_exit)
+        self.panel(f"{MENU} v{config.VERSION}", buttons, back=self.confirm_exit)
 
     def confirm_new(self):
         if not save.exists(self.save_path):
@@ -200,26 +218,60 @@ class Game:
         self.stamina, self.cooldown, self.note, self.note_time = 100.0, 0.0, "", 0.0
         self.invuln, self.swing, self.step = 0.0, 0.0, 0.0
         self.screen, self.paused = None, False
+        self.outside = None
+        self.set_world("plain")
         self.playing, self.autosave_time = True, 0.0
         self.hurt_time, self.death = 0.0, 0.0
         self.effects = living.Effects()
         self.camera.follow(self.player.x, self.player.y)
 
+    def set_world(self, name):
+        self.world = name
+        self.map = self.cave if name == "cave" else self.plain
+        self.camera.bounds = self.map.size
+
+    def local_enemies(self):
+        return [e for e in self.enemies if e.kind.startswith("Cave") == (self.world == "cave")]
+
+    def travel(self):
+        """Go through the cave doorway."""
+        if self.world == "plain":
+            self.outside = (self.player.x, self.player.y)
+            self.set_world("cave")
+            pos = cave_map.ARRIVE
+        else:
+            pos = self.outside if self.outside and not self.plain.blocked(*self.outside) else DOOR
+            self.set_world("plain")
+        self.player.x, self.player.y = pos
+        self.camera.follow(*pos)
+        self.joystick.release()
+        self.fade, self.invuln = FADE, 1.5
+        self.audio.play("talk")
+        self.notify("Forgotten Cave" if self.world == "cave" else "Plain Island")
+        self.autosave()
+
     def load(self):
+        where = None
         data = save.load(self.save_path)
         if not data:
             self.panel("Save rusak (disimpan .bak)", [("Kembali", self.main_menu)])
             return
         self.new()
         self.state, pos = data
+        world, self.outside = save.place(self.save_path)
+        self.set_world(world)
         if not self.map.blocked(*pos):  # otherwise stay at the spawn point
             self.player.x, self.player.y = pos
             self.camera.follow(*pos)
+        else:
+            if self.world == "cave":
+                self.player.x, self.player.y = cave_map.ARRIVE
+            self.camera.follow(self.player.x, self.player.y)
         self.invuln = 2.0  # grace period after Continue
 
     def save(self):
         try:
-            save.save(self.save_path, self.state, [self.player.x, self.player.y])
+            save.save(self.save_path, self.state, [self.player.x, self.player.y], self.world, self.outside)
             self.notify("Game tersimpan")
         except OSError:
             self.notify("Gagal menyimpan")
@@ -314,13 +366,19 @@ class Game:
 
     def interact(self):
         s = self.state
+        if self.near(cave_map.EXIT if self.world == "cave" else DOOR, 22):
+            self.travel()
+            return
+        if self.world == "cave":
+            self.search_cave()
+            return
         if self.near(NPCS["Traveler"][0]):
             s.flags["met"] = int(s.status("Q001") == "Active") or s.flags["met"]
             done = s.complete("Q001")
             self.panel("Traveler", [("OK", self.close)],
                        ["Akhirnya ada yang menemukanku! (+10 gold)" if done else
                         "Katanya gua itu menyimpan permata..." if s.status("Q002") == "Completed" else
-                        "Danau di barat daya indah sekali."])
+                        "Pantai barat indah sekali."])
             self.audio.play("talk")
         elif self.near(NPCS["Merchant"][0]):
             self.audio.play("talk")
@@ -332,7 +390,9 @@ class Game:
             elif s.accept(qid):
                 text = f"Quest baru: {QUESTS[qid]['desc']}"
             elif s.complete(qid):
-                text = f"Hebat! '{QUESTS[qid]['title']}' selesai."
+                q = QUESTS[qid]
+                reward = f"+{q['gold']} gold" if "gold" in q else ITEMS[q["item"]][0]
+                text = f"'{q['title']}' selesai! Hadiah: {reward}"
             else:
                 text = f"Belum selesai: {QUESTS[qid]['desc']}"
             self.audio.play("talk")
@@ -347,12 +407,9 @@ class Game:
         elif self.near(living.BOARD):
             self.audio.play("talk")
             self.board()
-        elif self.near(CHEST) and s.status("Q005") == "Active" and not s.flags["secret"]:
-            s.flags["secret"] = 1
-            self.notify("Rahasia ditemukan! Lapor ke Elder")
         else:
             for oid, (_, pos) in living.OBJECTS.items():
-                if self.near(pos, 18):
+                if oid not in CAVE_OBJECTS and self.near(pos, 18):
                     self.notify(living.interact(s, oid))
                     self.audio.play("pickup")
                     return
@@ -366,13 +423,30 @@ class Game:
             else:
                 self.notify("Tidak ada apa-apa di sini")
 
+    def search_cave(self):
+        s = self.state
+        if self.near(CHEST) and not s.flags["secret"]:
+            if s.status("Q005") == "Active":
+                s.flags["secret"] = 1
+                self.audio.play("pickup")
+                self.notify("Rahasia ditemukan! Lapor ke Elder")
+            else:
+                self.notify("Peti terkunci. Tanyakan pada Elder.")
+            return
+        for oid in sorted(CAVE_OBJECTS):
+            if self.near(living.OBJECTS[oid][1], 18):
+                self.notify(living.interact(s, oid))
+                self.audio.play("pickup")
+                return
+        self.notify("Tidak ada apa-apa di sini")
+
     def attack(self):
         if self.cooldown or self.stamina < 15:
             return
         self.cooldown, self.stamina = 0.4, self.stamina - 15
         self.swing = 0.15
         self.audio.play("attack")
-        for e in self.enemies:
+        for e in self.local_enemies():
             if e.hp > 0 and self.near((e.x, e.y), 26):
                 e.hurt(self.state.damage, self.player.x, self.player.y, self.map.blocked)
                 self.audio.play("hit")
@@ -441,13 +515,13 @@ class Game:
                 self.step = 0.0
                 self.audio.play("walk")
             self.regrow_apples()
-            found = living.discover(s, p.x, p.y)
+            found = self.world == "plain" and living.discover(s, p.x, p.y)
             if found:
                 self.notify(f"Ditemukan: {found}")
                 self.autosave()
             self.effects.update(dt, p)
             self.hurt_time = max(0, self.hurt_time - dt)
-            for e in self.enemies:
+            for e in self.local_enemies():
                 hit = e.update(dt, p.x, p.y, self.map.blocked)
                 if hit and not self.invuln:
                     self.invuln, self.hurt_time = 0.8, 0.3
@@ -460,7 +534,7 @@ class Game:
             else:
                 self.autosave_time += dt
                 if self.autosave_time >= AUTOSAVE and not any(
-                        e.hp > 0 and e.state in ("chase", "attack") for e in self.enemies):
+                        e.hp > 0 and e.state in ("chase", "attack") for e in self.local_enemies()):
                     self.autosave()
         self.camera.follow(self.player.x, self.player.y, dt)
 
@@ -493,9 +567,21 @@ class Game:
         hop = 0 if dying else int(self.effects.clock * (8 if e.state in ("chase", "attack") else 3)) % 2
         if e.state == "attack" and e.cooldown > 0.8:  # lunge at the player
             x += 3 if self.player.x > e.x else -3
-        img = assets.frame(e.kind.split()[-1].lower(), hop, 12)
+        name = e.kind.split()[-1].lower()
+        img = assets.frame(name, hop, 12)
         rect = pygame.Rect(x - 6, y - 5, 12, 10)
-        if img:
+        if self.hi:
+            dx, dy = self.player.x - e.x, self.player.y - e.y
+            if e.state == "patrol":
+                dx, dy = e.step, 0
+            elif e.state == "return":
+                dx, dy = e.home[0] - e.x, e.home[1] - e.y
+            facing = ("right" if dx > 0 else "left") if abs(dx) > abs(dy) else ("down" if dy > 0 else "up")
+            img = atlas.character(name, facing, not dying, self.effects.clock)
+            if dying:  # squash flat
+                img = pygame.transform.scale(img, (32, max(1, int(32 * (1 - e.dead_for / 0.5)))))
+            self.hi.blit(img, img.get_rect(center=(2 * x, 2 * y)))
+        elif img:
             if self.player.x < e.x:
                 img = pygame.transform.flip(img, True, False)
             if dying:  # squash flat
@@ -508,10 +594,57 @@ class Game:
                 pygame.draw.rect(c, (255, 255, 255), rect, 1)
             c.fill((220, 50, 50), (rect.x, rect.y - 3, 12 * e.hp // e.max_hp, 2))
 
+    def draw_menu(self):
+        """Title screen built from the official sprites."""
+        c = self.canvas
+        if self.hi:  # the menu art is drawn underneath this overlay
+            c.fill((0, 0, 0, 0))
+            self.menu_title()
+            return
+        for y in range(0, config.HEIGHT, 4):  # dusk sky
+            c.fill((28 + y // 4, 40 + y // 2, 80 + y // 3), (0, y, config.WIDTH, 4))
+        grass, tree, water = (assets.image(n) for n in ("grass", "tree", "water"))
+        for x in range(0, config.WIDTH, 16):
+            for y in range(92, config.HEIGHT, 16):
+                c.blit(water if y > 150 and x > 140 else grass, (x, y))
+        for x, y in ((0, 92), (14, 108), (128, 92), (144, 108), (304, 92), (288, 108), (30, 92), (112, 92)):
+            c.blit(pygame.transform.scale(tree, (32, 32)), (x, y))
+        cave = assets.image("cave_entrance")
+        c.blit(cave, (52, 68))
+        hero = assets.frame("rookie", 0, 12)
+        c.blit(pygame.transform.scale(hero, (24, 32)), (72, 126))
+        self.menu_title()
+
+    def menu_title(self):
+        c = self.canvas
+        big = self.big_font
+        for word, y, colour in (("GREENWOOD", 14, (190, 235, 120)), ("CHRONICLES", 32, (250, 220, 120))):
+            for dx, col in ((2, (15, 25, 20)), (0, colour)):
+                img = big.render(word, False, col)
+                c.blit(img, img.get_rect(center=(86 + dx, y + dx)))
+        for rect, label, _ in self.screen[2]:
+            c.fill((25, 35, 25), rect.move(0, 2))
+            c.fill((60, 100, 60), rect)
+            pygame.draw.rect(c, (200, 180, 110), rect, 1)
+            self.text(label, rect.center, True)
+        self.text(self.screen[0].split()[-1], (4, 168))
+
     def draw(self):
         c, cam = self.canvas, self.camera
-        self.map.draw(c, cam)
-        self.effects.ground(c, self.map, cam)
+        # With the atlases the world is drawn on a 2x surface and `c` becomes a
+        # clear overlay in logical pixels for text, bars and the HUD.
+        self.hi, icons = None, []
+        if self.map.art:
+            self.hi = self.hi_surface
+            self.hi.fill((0, 0, 0))
+            self.hi.blit(self.map.art, (-2 * cam.x, -2 * cam.y))
+            c.fill((0, 0, 0, 0))
+            self.effects.ground(c, self.map, cam)
+            self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+            c.fill((0, 0, 0, 0))
+        else:
+            self.map.draw(c, cam)
+            self.effects.ground(c, self.map, cam)
 
         def box(pos, color, w=10, h=12):
             rect = pygame.Rect(0, 0, w, h)
@@ -520,17 +653,30 @@ class Game:
             return rect
 
         def sprite(name, pos, w=None, index=0):
+            if self.hi:
+                if name in atlas.CHARACTERS:
+                    img = atlas.character(name, "down", False, self.effects.clock)
+                else:
+                    img = atlas.sprite("apple_small" if name == "apple" else name)
+                if img:
+                    at = [2 * (round(pos[0]) - cam.x), 2 * (round(pos[1]) - cam.y)]
+                    self.hi.blit(img, img.get_rect(center=at))
+                    return img
             img = assets.frame(name, index, w) if w else assets.image(name)
             if img:
                 c.blit(img, img.get_rect(center=(round(pos[0]) - cam.x, round(pos[1]) - cam.y)))
             return img
 
+        plain = self.world == "plain"
         for pid, (item, pos) in PICKUPS.items():
-            if pid not in self.state.taken:
+            if plain and pid not in self.state.taken:
                 if pid != "hidden":
                     sprite(item, pos)
-        sprite("chest_open" if self.state.flags["secret"] else "chest", CHEST)
+        if not plain:
+            sprite("chest_open" if self.state.flags["secret"] else "chest", CHEST)
         for oid, (kind, pos) in living.OBJECTS.items():
+            if (oid in CAVE_OBJECTS) == plain:
+                continue
             used = oid in self.state.taken
             if kind == "tree":
                 sprite("tree", pos)
@@ -538,28 +684,36 @@ class Game:
                     sprite("apple", pos)
             elif kind in ("chest", "treasure"):
                 sprite("chest_open" if used else "chest", pos)
-            elif not (kind == "herb" and used):
+            elif kind != "door" and not (kind == "herb" and used):  # houses already show a door
                 sprite(kind, pos)
-        r = box(living.BOARD, (130, 90, 50), 10, 10)
-        sprite("board", living.BOARD)
-        if any(self.state.quests.get(k) != "Completed" for k in living.SIDE):
-            self.text("?", (r.centerx, r.y - 5), True)
-        for name, (pos, color) in NPCS.items():
-            r = box(pos, color) if not sprite(name.lower(), pos, 12) else pygame.Rect(
-                pos[0] - cam.x - 5, pos[1] - cam.y - 7, 10, 12)
-            mark = name == "Elder" and any(self.state.status(q) != "Completed" for q in QUESTS)
-            self.text(name + (" !" if mark else ""), (r.centerx, r.y - 5), True)
-        for e in self.enemies:
+        if plain:
+            r = box(living.BOARD, (130, 90, 50), 10, 10)
+            sprite("board", living.BOARD)
+            if any(self.state.quests.get(k) != "Completed" for k in living.SIDE):
+                self.text("?", (r.centerx, r.y - 5), True)
+            for name, (pos, color) in NPCS.items():
+                r = box(pos, color) if not sprite(name.lower(), pos, 12) else pygame.Rect(
+                    pos[0] - cam.x - 5, pos[1] - cam.y - 7, 10, 12)
+                mark = name == "Elder" and any(self.state.status(q) != "Completed" for q in QUESTS)
+                self.text(name + (" !" if mark else ""), (r.centerx, r.y - 5), True)
+        for e in self.local_enemies():
             self.draw_enemy(e)
         if self.death or self.hurt_time or int(self.invuln * 10) % 2 == 0:  # blink while invulnerable
             fallen = 1 - self.death / DEATH if self.state.hp <= 0 else 0
-            self.player.draw(c, cam, self.swing, self.hurt_time, fallen)
+            if self.hi:
+                self.player.draw_atlas(self.hi, cam, self.swing, self.hurt_time, fallen)
+            else:
+                self.player.draw(c, cam, self.swing, self.hurt_time, fallen)
         if self.swing:
             pygame.draw.circle(c, (255, 255, 200), (round(self.player.x) - cam.x, round(self.player.y) - cam.y), 16, 1)
-        self.effects.sky(c)
+        if plain:
+            self.effects.sky(c)
         c.fill((200, 50, 50), (4, 4, max(0, self.state.hp), 5))
         c.fill((220, 190, 60), (4, 11, int(self.stamina), 3))
-        c.blit(assets.image("gold") or self.font.render("G", False, (245, 205, 70)), (4, 17))
+        if self.hi:
+            icons.append((atlas.sprite("coin_small"), (3, 17)))
+        else:
+            c.blit(assets.image("gold") or self.font.render("G", False, (245, 205, 70)), (4, 17))
         self.text(str(self.state.gold), (14, 16))
         if self.note_time:
             self.text(self.note, (160, 30), True)
@@ -570,26 +724,44 @@ class Game:
             self.text(name, centre, True)
         c.fill((40, 40, 60), (296, 2, 22, 18))
         self.text("II", (307, 11), True)
-        if self.screen and not self.death:  # let the fall play first
+        if self.screen and self.screen[0].startswith(MENU):
+            self.draw_menu()
+        elif self.screen and not self.death:  # let the fall play first
             title, lines, rows = self.screen
             c.fill((20, 20, 35))
+            icons.clear()
             self.text(title, (160, 10), True)
             for i, line in enumerate(lines):
                 self.text(line, (8, 22 + 12 * i))
             if title == "PETA":
-                c.blit(pygame.transform.scale(self.map.mini, (150, 100)), (85, 40))
-                c.fill((255, 255, 255), (84 + int(self.player.x * 150 / config.WORLD_W),
-                                         39 + int(self.player.y * 100 / config.WORLD_H), 3, 3))
+                world_w, world_h = self.map.size
+                wide = 100 * world_w // world_h
+                c.blit(pygame.transform.scale(self.map.mini, (wide, 100)), (160 - wide // 2, 40))
+                c.fill((255, 255, 255), (159 - wide // 2 + int(self.player.x * wide / world_w),
+                                         39 + int(self.player.y * 100 / world_h), 3, 3))
             for rect, label, _ in rows:
                 c.fill((70, 70, 110), rect)
                 parts = self.label_lines(label, rect.w)
                 for i, part in enumerate(parts):
                     self.text(part, (rect.centerx, rect.centery + 9 * i - 4.5 * (len(parts) - 1)), True)
                 item = next((k for k, v in ITEMS.items() if label.startswith(v[0] + " x")), None)
-                if item and assets.image(item):
+                if item and self.hi and atlas.sprite(item):
+                    icons.append((atlas.sprite(item), (rect.x + 1, rect.y + 2)))
+                elif item and assets.image(item):
                     c.blit(assets.image(item), (rect.x + 2, rect.y + 6))
+        if self.screen and self.screen[0].startswith(MENU):
+            icons.clear()
+        if self.hi:  # overlay, then atlas icons at their native size
+            if not (self.screen and self.screen[0].startswith(MENU)):
+                self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+            else:
+                self.hi.blit(atlas_menu(self.hi.get_size()), (0, 0))
+                self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+            for img, (x, y) in icons:
+                self.hi.blit(img, (2 * x, 2 * y))
+            c = self.hi
         if self.fade and not self.death:
-            veil = pygame.Surface((config.WIDTH, config.HEIGHT))
+            veil = pygame.Surface(c.get_size())
             veil.fill((0, 0, 0))
             veil.set_alpha(int(255 * self.fade / FADE))
             c.blit(veil, (0, 0))

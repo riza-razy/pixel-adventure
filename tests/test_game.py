@@ -4,6 +4,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import game as G
+from tests import worlds
 
 
 class GameRules(unittest.TestCase):
@@ -16,21 +17,28 @@ class GameRules(unittest.TestCase):
         self.dir.cleanup()
 
     def at(self, pos):
+        worlds.enter(self.g, G, pos)
         self.g.player.x, self.g.player.y = pos
         self.g.close()
         self.g.talk()
 
     def test_all_targets_reachable(self):
-        m, seen, todo = self.g.map, set(), [G.SPAWN]
-        while todo:
-            x, y = todo.pop()
-            if (x, y) not in seen and not m.blocked(x, y):
-                seen.add((x, y))
-                todo += [(x + 8, y), (x - 8, y), (x, y + 8), (x, y - 8)]
-        targets = [p for p, _ in G.NPCS.values()] + [p for _, p in G.PICKUPS.values()]
-        targets += [p for _, p in G.living.OBJECTS.values()] + [G.living.BOARD, G.CHEST] + [(x, y) for _, x, y in G.FOES]
-        for t in targets:
-            self.assertTrue(any(abs(t[0] - x) <= 8 and abs(t[1] - y) <= 8 for x, y in seen), t)
+        g = self.g
+        cave = [G.living.OBJECTS[i][1] for i in G.CAVE_OBJECTS] + [G.CHEST, G.cave_map.EXIT]
+        plain = [p for p, _ in G.NPCS.values()] + [p for _, p in G.PICKUPS.values()] + [G.living.BOARD, G.DOOR]
+        plain += [p for i, (_, p) in G.living.OBJECTS.items() if i not in G.CAVE_OBJECTS]
+        cave += [(x, y) for k, x, y in G.FOES if k.startswith("Cave")]
+        plain += [(x, y) for k, x, y in G.FOES if not k.startswith("Cave")]
+        for name, start, targets in (("plain", G.SPAWN, plain), ("cave", G.cave_map.ARRIVE, cave)):
+            g.set_world(name)
+            seen, todo = set(), [start]
+            while todo:
+                x, y = todo.pop()
+                if (x, y) not in seen and not g.map.blocked(x, y):
+                    seen.add((x, y))
+                    todo += [(x + 8, y), (x - 8, y), (x, y + 8), (x, y - 8)]
+            for t in targets:
+                self.assertTrue(any(abs(t[0] - x) <= 8 and abs(t[1] - y) <= 8 for x, y in seen), (name, t))
 
     def test_collision(self):
         for tile in "wh":
@@ -52,7 +60,9 @@ class GameRules(unittest.TestCase):
         self.at(elder)
         s.use("iron_sword")
         for e in g.enemies[:3]:
+            worlds.enter(g, G, enemy=e)
             g.player.x, g.player.y = e.x, e.y
+            worlds.enter(self.g, G, enemy=e)
             while e.hp > 0:
                 g.cooldown, g.stamina = 0, 100
                 g.attack()

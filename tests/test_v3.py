@@ -4,6 +4,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import game as G
+from tests import worlds
 from world import living
 
 
@@ -21,6 +22,7 @@ class V3(unittest.TestCase):
         for q in list(living.SIDE)[:5]:
             living.board_action(s, q)
         for _, pos in living.OBJECTS.values():
+            worlds.enter(self.g, G, pos)
             self.g.player.x, self.g.player.y = pos
             self.g.close()
             self.g.talk()

@@ -1,4 +1,15 @@
 # Changelog
+## 0.7.0
+- Grafis atlas 32px baru untuk karakter, terrain, rumah, gua, item, menu, dan splash.
+- Rollback lewat USE_ATLAS di config.py.
+
+## 0.5.5
+- Menu utama baru.
+- Peta Pulau Plain: sembilan rumah, Rumah Tua, tiga pohon apel; danau dihapus.
+- Gua menjadi dunia terpisah dengan pintu masuk dan keluar; save mencatat dunia.
+- Satu lagu latar berulang: Floating Pixel Refrain.
+- Hadiah quest ditampilkan; peti gua terkunci memberi petunjuk.
+
 ## 0.5.0 (verifikasi)
 - Perbaikan: fade GAME OVER habis selama animasi jatuh.
 - Perbaikan: baris android.permissions kosong dihapus.

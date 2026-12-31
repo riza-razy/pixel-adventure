@@ -4,28 +4,28 @@ import pygame
 import config
 
 DAY = 240  # seconds per full cycle
-BOARD = (520, 336)
+BOARD = (520, 424)
 # id: (kind, position)
 OBJECTS = {f"door{i}": ("door", (x * 16 + 32, y * 16 + 54)) for i, (x, y) in
-           enumerate(((21, 17), (34, 17), (21, 26), (34, 26)))}
+           enumerate(((22, 12), (14, 22), (38, 20), (41, 27)))}
 OBJECTS.update({
-    "sign0": ("sign", (168, 320)), "sign1": ("sign", (496, 120)), "sign2": ("sign", (744, 312)),
-    "tree0": ("tree", (200, 88)), "tree1": ("tree", (296, 152)), "tree2": ("tree", (536, 200)),
-    "chest_lake": ("chest", (312, 480)),
-    "crystal0": ("crystal", (696, 232)), "crystal1": ("crystal", (872, 80)),
-    "herb0": ("herb", (600, 560)), "herb1": ("herb", (680, 480)), "herb2": ("herb", (840, 400)),
-    "herb3": ("herb", (120, 248)), "chest_west": ("treasure", (40, 600)), "chest_east": ("treasure", (920, 600)),
-    "chest_cave": ("treasure", (880, 232)), "clue0": ("clue", (400, 600)), "clue1": ("clue", (760, 560)),
-    "clue2": ("clue", (904, 344))})
+    "sign0": ("sign", (328, 472)), "sign1": ("sign", (440, 312)), "sign2": ("sign", (648, 248)),
+    "tree0": ("tree", (328, 216)), "tree1": ("tree", (424, 152)), "tree2": ("tree", (264, 296)),
+    "chest_lake": ("chest", (88, 504)),
+    "crystal0": ("crystal", (72, 88)), "crystal1": ("crystal", (408, 88)),
+    "herb0": ("herb", (296, 552)), "herb1": ("herb", (552, 712)), "herb2": ("herb", (808, 520)),
+    "herb3": ("herb", (392, 328)), "chest_west": ("treasure", (56, 536)), "chest_east": ("treasure", (888, 696)),
+    "chest_cave": ("treasure", (72, 264)), "clue0": ("clue", (376, 712)), "clue1": ("clue", (776, 616)),
+    "clue2": ("clue", (408, 264))})
 # name: (left, top, right, bottom)
-REGIONS = {"Greenwood Village": (256, 240, 704, 464), "Whispering Forest": (0, 0, 640, 240),
-           "Crystal Lake": (0, 400, 320, 640), "Forgotten Cave": (672, 64, 896, 272),
-           "Lembah Rahasia": (760, 500, 960, 640)}
-MESSAGES = {"door0": "Ibu: Tutup pintu hutan baik-baik!", "door1": "Pandai besi: Pedang hilang di barat laut.",
-            "door2": "Nelayan: Ada peti di timur danau.", "door3": "Anak: Aku melihat kristal di gua!",
-            "sign0": "Barat daya: Crystal Lake", "sign1": "Utara: Whispering Forest",
-            "sign2": "Utara: Forgotten Cave. Hati-hati!",
-            "clue0": "Jejak kaki menuju timur...", "clue1": "Catatan: 'harta di pojok lembah'",
+REGIONS = {"Greenwood Village": (384, 336, 576, 640), "Whispering Forest": (176, 0, 608, 336),
+           "Crystal Lake": (0, 368, 224, 576), "Forgotten Cave": (672, 0, 784, 176),
+           "Lembah Rahasia": (704, 576, 960, 832)}
+MESSAGES = {"door0": "Ibu: Tutup pintu hutan baik-baik!", "door1": "Pandai besi: Pedang hilang di utara.",
+            "door2": "Nelayan: Ada peti di pantai barat.", "door3": "Anak: Aku melihat kristal di gua!",
+            "sign0": "Barat: Crystal Lake", "sign1": "Utara: Whispering Forest",
+            "sign2": "Timur laut: Forgotten Cave. Hati-hati!",
+            "clue0": "Jejak kaki menuju tenggara...", "clue1": "Catatan: 'harta di pojok lembah'",
             "clue2": "Ukiran: 'Rookie pernah ke sini?' (easter egg)"}
 def _kind(kind):
     return [k for k, v in OBJECTS.items() if v[0] == kind]
@@ -44,7 +44,7 @@ SIDE = {
     "S009": ("Basmi Kelelawar", "Kalahkan 2 Cave Bat", ["foe5", "foe6"], 25, "potion"),
     "S010": ("Pemburu Harta", "Buka 3 peti tersembunyi", _kind("treasure"), 50, None),
     "S011": ("Penyelidikan", "Temukan 3 petunjuk", _kind("clue"), 30, None),
-    "S012": ("Sang Pertapa", "Temui Hermit di selatan", ["talk_Hermit"], 10, "herb"),
+    "S012": ("Sang Pertapa", "Temui Hermit di tenggara", ["talk_Hermit"], 10, "herb"),
     "S013": ("Penjaga Gua", "Kalahkan Cave Guardian", ["foe4"], 60, "rare_gem"),
 }
 
@@ -81,7 +81,8 @@ def board_action(state, qid):
         state.gold += gold
         if item:
             state.add(item)
-        return f"Selesai: {title} +{gold}g"
+        bonus = " + 1 item" if item else ""
+        return f"Selesai: {title} +{gold}g{bonus}"
     return f"{title}: {status} {progress(state, qid)}/{need}"
 
 

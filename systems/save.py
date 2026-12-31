@@ -21,7 +21,7 @@ def _write(path, text):
     os.replace(tmp, path)
 
 
-def save(path, state, pos):
+def save(path, state, pos, world="plain", outside=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     try:  # keep the previous good save; never replace it with a damaged file
         old = path.read_text()
@@ -29,7 +29,19 @@ def save(path, state, pos):
         _write(path.with_suffix(".prev"), old)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
-    _write(path, json.dumps({"version": 2, "pos": pos, "state": vars(state)}))
+    _write(path, json.dumps({"version": 2, "pos": pos, "state": vars(state), "world": world, "outside": outside}))
+
+
+def place(path):
+    """(world, outside position) of a save. Older saves are on the plain."""
+    try:
+        data = json.loads(path.read_text())
+        outside = data.get("outside")
+        if outside is not None:
+            outside = tuple(float(v) for v in outside)
+        return data.get("world", "plain"), outside
+    except (OSError, ValueError, TypeError, AttributeError):
+        return "plain", None
 
 
 def archive(path):
@@ -69,7 +81,7 @@ def _parse(text):
             raise ValueError(key)
         setattr(state, key, raw[key])
     x, y = (float(v) for v in data["pos"])
-    if (data["version"] not in (1, 2)  # v1 has the same fields
+    if (data.get("world", "plain") not in ("plain", "cave") or data["version"] not in (1, 2)  # v1 has the same fields
             or not all(math.isfinite(v) for v in (x, y))
             or set(state.quests.values()) - {"Active", "Completed"}
             or any(i not in ITEMS for i in state.equip) or any(n <= 0 for n in state.inv.values()) or not 0 < state.hp <= 100 or set(state.quests) - set(QUESTS) - set(SIDE)
