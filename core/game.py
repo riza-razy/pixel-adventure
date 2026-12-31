@@ -561,6 +561,9 @@ class Game:
     def draw_enemy(self, e):
         c, cam = self.canvas, self.camera
         dying = e.hp <= 0
+        # Skip off-screen enemies before loading/animating their render sprite.
+        if not pygame.Rect(cam.x - 16, cam.y - 16, config.WIDTH + 32, config.HEIGHT + 32).collidepoint(e.x, e.y):
+            return
         if dying and e.dead_for >= 0.5:
             return
         x, y = round(e.x) - cam.x, round(e.y) - cam.y
@@ -637,7 +640,8 @@ class Game:
         if self.map.art:
             self.hi = self.hi_surface
             self.hi.fill((0, 0, 0))
-            self.hi.blit(self.map.art, (-2 * cam.x, -2 * cam.y))
+            source = pygame.Rect(2 * cam.x, 2 * cam.y, self.hi.get_width(), self.hi.get_height())
+            self.hi.blit(self.map.art, (0, 0), source)
             c.fill((0, 0, 0, 0))
             self.effects.ground(c, self.map, cam)
             self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
@@ -659,12 +663,17 @@ class Game:
                 else:
                     img = atlas.sprite("apple_small" if name == "apple" else name)
                 if img:
-                    at = [2 * (round(pos[0]) - cam.x), 2 * (round(pos[1]) - cam.y)]
-                    self.hi.blit(img, img.get_rect(center=at))
+                    # Atlas sprites are rendered at 2x; cull using their logical bounds.
+                    rect = pygame.Rect(0, 0, max(1, img.get_width() // 2), max(1, img.get_height() // 2))
+                    rect.center = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
+                    if rect.colliderect(c.get_rect()):
+                        self.hi.blit(img, img.get_rect(center=(2 * rect.centerx, 2 * rect.centery)))
                     return img
             img = assets.frame(name, index, w) if w else assets.image(name)
             if img:
-                c.blit(img, img.get_rect(center=(round(pos[0]) - cam.x, round(pos[1]) - cam.y)))
+                rect = img.get_rect(center=(round(pos[0]) - cam.x, round(pos[1]) - cam.y))
+                if rect.colliderect(c.get_rect()):
+                    c.blit(img, rect)
             return img
 
         plain = self.world == "plain"
