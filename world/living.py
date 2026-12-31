@@ -139,8 +139,11 @@ class Effects:
                 elif tile == "." and (col * 7 + row * 13) % 11 == 0:
                     sway = int(math.sin(self.clock * 2 + col))
                     surface.fill((130, 200, 100), (x + 6 + sway, y + 6, 1, 4))
+        view = pygame.Rect(0, 0, config.WIDTH, config.HEIGHT)
         for x, y, _ in self.dust:
-            surface.fill((200, 180, 130), (round(x) - cam.x, round(y) - cam.y, 2, 2))
+            px, py = round(x) - cam.x, round(y) - cam.y
+            if view.collidepoint(px, py):
+                surface.fill((200, 180, 130), (px, py, 2, 2))
 
     def sky(self, surface):
         for i in range(8):  # drifting leaves
