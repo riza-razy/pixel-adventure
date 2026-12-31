@@ -100,6 +100,14 @@ class GameRules(unittest.TestCase):
         g.load()
         self.assertTrue(g.save_path.with_suffix(".bak").exists())
 
+    def test_render_surfaces_are_reused(self):
+        source = G.pygame.Surface((8, 8), G.pygame.SRCALPHA)
+        scaled = self.g.scaled_surface(source, (16, 16))
+        self.assertIs(scaled, self.g.scaled_surface(source, (16, 16)))
+        fade = self.g.fade_surface((16, 16), 100)
+        self.assertIs(fade, self.g.fade_surface((16, 16), 200))
+        self.assertEqual(fade.get_alpha(), 200)
+
     def test_every_screen_draws(self):
         for screen in (self.g.main_menu, self.g.pause, self.g.inventory, self.g.log, self.g.shop, self.g.close):
             screen()
