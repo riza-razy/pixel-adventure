@@ -644,13 +644,13 @@ class Game:
             self.hi.blit(self.map.art, (0, 0), source)
             c.fill((0, 0, 0, 0))
             if self.options["effects"] == "on":
-                if self.options["effects"] == "on":
                 self.effects.ground(c, self.map, cam)
             self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
             c.fill((0, 0, 0, 0))
         else:
             self.map.draw(c, cam)
-            self.effects.ground(c, self.map, cam)
+            if self.options["effects"] == "on":
+                self.effects.ground(c, self.map, cam)
 
         def box(pos, color, w=10, h=12):
             rect = pygame.Rect(0, 0, w, h)
