@@ -1,6 +1,5 @@
 import math
 import os
-import time
 import pygame
 import config
 from core import input as controls
@@ -68,7 +67,8 @@ class Game:
         self.big_font = pygame.font.Font(None, 28)
         self.texts = {}
         self.clock = pygame.time.Clock()
-        self.profile_values = (0.0, 0.0, 0.0)
+        self._scaled_surfaces = {}
+        self._fade_surfaces = {}
         self.save_path = save_path or save.default_path()
         self.plain, self.camera, self.joystick = TileMap([p for _, p in PICKUPS.values()] + [f[1:] for f in FOES]
                                              + [p for _, p in living.OBJECTS.values()]), Camera(), Joystick()
@@ -634,6 +634,24 @@ class Game:
             self.text(label, rect.center, True)
         self.text(self.screen[0].split()[-1], (4, 168))
 
+    def scaled_surface(self, source, size):
+        """Scale into a reusable destination Surface instead of allocating every frame."""
+        target = self._scaled_surfaces.get(size)
+        if target is None:
+            flags = pygame.SRCALPHA if source.get_flags() & pygame.SRCALPHA else 0
+            target = self._scaled_surfaces[size] = pygame.Surface(size, flags, 32)
+        pygame.transform.scale(source, size, target)
+        return target
+
+    def fade_surface(self, size, alpha):
+        """Reuse the black fade layer; only its alpha changes during transitions."""
+        layer = self._fade_surfaces.get(size)
+        if layer is None:
+            layer = self._fade_surfaces[size] = pygame.Surface(size)
+            layer.fill((0, 0, 0))
+        layer.set_alpha(alpha)
+        return layer
+
     def draw(self):
         c, cam = self.canvas, self.camera
         # With the atlases the world is drawn on a 2x surface and `c` becomes a
@@ -647,7 +665,7 @@ class Game:
             c.fill((0, 0, 0, 0))
             if self.options["effects"] == "on":
                 self.effects.ground(c, self.map, cam)
-            self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+            self.hi.blit(self.scaled_surface(c, self.hi.get_size()), (0, 0))
             c.fill((0, 0, 0, 0))
         else:
             self.map.draw(c, cam)
@@ -773,25 +791,12 @@ class Game:
             for img, (x, y) in icons:
                 self.hi.blit(img, (2 * x, 2 * y))
             c = self.hi
-        # Temporary profiler overlay: frame timing only; no gameplay state is changed.
-        update_ms, draw_ms, fps = self.profile_values
-        scale = 2 if self.hi else 1
-        profile = self.font.render(f"FPS {fps:.1f}  U {update_ms:.1f}  D {draw_ms:.1f} ms", False,
-                                   (255, 255, 255))
-        if scale == 2:
-            profile = pygame.transform.scale(profile, (profile.get_width() * 2, profile.get_height() * 2))
-        pygame.draw.rect(c, (0, 0, 0), (2 * scale, 2 * scale, profile.get_width() + 4 * scale,
-                                       profile.get_height() + 4 * scale))
-        c.blit(profile, (4 * scale, 4 * scale))
         if self.fade and not self.death:
-            veil = pygame.Surface(c.get_size())
-            veil.fill((0, 0, 0))
-            veil.set_alpha(int(255 * self.fade / FADE))
-            c.blit(veil, (0, 0))
+            c.blit(self.fade_surface(c.get_size(), int(255 * self.fade / FADE)), (0, 0))
         view = controls.viewport(self.window.get_size(), self.options["scaling"])
         self.window.fill((0, 0, 0))
         # pygame.transform.scale is nearest-neighbour (no smoothing)
-        self.window.blit(pygame.transform.scale(c, view.size), view)
+        self.window.blit(self.scaled_surface(c, view.size), view)
         pygame.display.flip()
 
     def run(self):
@@ -799,11 +804,6 @@ class Game:
             dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
             for event in pygame.event.get():
                 self.handle(event)
-            started = time.perf_counter()
             self.update(dt)
-            updated = time.perf_counter()
             self.draw()
-            drawn = time.perf_counter()
-            self.profile_values = ((updated - started) * 1000, (drawn - updated) * 1000,
-                                   self.clock.get_fps())
         pygame.quit()
