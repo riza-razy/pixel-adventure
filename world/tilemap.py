@@ -23,9 +23,9 @@ class TileMap:
         self.size = (self.cols * T, self.rows * T)
         old = [(x, y) for y, row in enumerate(g) for x, k in enumerate(row) if k == "o"]
         for px, py in clear:  # no tree may trap an item or monster
-            for y in range(int(py // T) - 1, int(py // T) + 2):
-                for x in range(int(px // T) - 1, int(px // T) + 2):
-                    if g[y][x] == "t" and 0 < x < COLS - 1 and 0 < y < ROWS - 1:
+            for y in range(max(1, int(py // T) - 1), min(self.rows - 1, int(py // T) + 2)):
+                for x in range(max(1, int(px // T) - 1), min(self.cols - 1, int(px // T) + 2)):
+                    if g[y][x] == "t":
                         g[y][x] = "."
         if not atlas.load():
             raise RuntimeError("Greenwood atlas files could not be loaded")
@@ -102,11 +102,10 @@ class TileMap:
         return any(self.solid(x + dx, y + dy) for dx in (-4, 4) for dy in (1, 7))
 
     def draw(self, surface, cam):
-        for row in range(cam.y // T, min(self.rows, (cam.y + config.HEIGHT) // T + 1)):
-            for col in range(cam.x // T, min(self.cols, (cam.x + config.WIDTH) // T + 1)):
-                surface.blit(self.cache[self.grid[row][col]], (col * T - cam.x, row * T - cam.y))
-        view = pygame.Rect(cam.x, cam.y, config.WIDTH, config.HEIGHT)
-        for picture, (px, py) in self.pictures:
-            bounds = pygame.Rect(px, py, *picture.get_size())
-            if bounds.colliderect(view):
-                surface.blit(picture, (px - cam.x, py - cam.y))
+        """Draw the atlas map at logical resolution for non-atlas callers."""
+        source = pygame.Rect(2 * cam.x, 2 * cam.y, 2 * config.WIDTH, 2 * config.HEIGHT)
+        if source.colliderect(self.art.get_rect()):
+            visible = self.art.subsurface(source.clip(self.art.get_rect()))
+            surface.blit(pygame.transform.scale(visible, (visible.get_width() // 2,
+                                                          visible.get_height() // 2)),
+                         (max(0, -cam.x), max(0, -cam.y)))
