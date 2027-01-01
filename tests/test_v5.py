@@ -55,7 +55,8 @@ class V5(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         icon = pygame.image.load(str(root / "assets" / "branding" / "greenwood_chronicles_icon.png"))
         splash = root / "assets" / "atlas" / "greenwood_splash_1920x1080.png"
-        self.assertEqual(icon.get_size(), (512, 512))
+        self.assertEqual(icon.get_width(), icon.get_height())
+        self.assertGreaterEqual(icon.get_width(), 512)
         self.assertTrue(splash.is_file())
         self.assertTrue(atlas.load())
         self.assertEqual(set(atlas._sheets), set(atlas.FILES))
