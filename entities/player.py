@@ -1,6 +1,6 @@
 import pygame
 import config
-from ui import assets, atlas
+from ui import atlas
 
 
 def make_frame(step, bob):
@@ -18,11 +18,7 @@ def make_frame(step, bob):
 class Player:
     def __init__(self, x, y):
         self.x, self.y = float(x), float(y)  # centre of the sprite
-        self.idle = [make_frame(0, 0), make_frame(0, 1)]
-        self.walk = [make_frame(1, 0), make_frame(0, 1), make_frame(2, 0), make_frame(0, 1)]
-        if assets.image("rookie"):
-            stand, left, right = (assets.frame("rookie", i, 12) for i in range(3))
-            self.idle, self.walk = [stand, stand], [left, stand, right, stand]
+        self.idle = self.walk = []
         self.time = 0.0
         self.moving = False
         self.facing = "down"
