@@ -2,7 +2,6 @@ import os
 import sys
 VERSION = "0.7.0"
 WIDTH, HEIGHT = 320, 180
-USE_ATLAS = True  # False: the previous sprites
 WINDOW_SIZE = (960, 540)
 FPS = 60
 MAX_DT = 0.05
