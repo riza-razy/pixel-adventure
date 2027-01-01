@@ -1,11 +1,6 @@
-"""Greenwood 32px atlases, drawn at twice the logical resolution.
-
-Game logic keeps its 16px tiles; only rendering uses S. Set config.USE_ATLAS
-to False (or remove assets/atlas) to get the previous sprites back.
-"""
+"""Single-source Greenwood atlas renderer, drawn at twice logical resolution."""
 from pathlib import Path
 import pygame
-import config
 
 DIR = Path(__file__).resolve().parent.parent / "assets" / "atlas"
 S = 2        # art pixels per logical pixel
@@ -48,8 +43,6 @@ _sheets = None
 def load():
     """True when every atlas the renderer needs could be read."""
     global _sheets
-    if not config.USE_ATLAS:
-        return False
     if _sheets is None:
         try:
             _sheets = {k: pygame.image.load(str(DIR / f"{v}.png")) for k, v in FILES.items()}
