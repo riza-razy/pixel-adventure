@@ -9,7 +9,7 @@ from entities.player import Player
 from systems import save, settings
 from systems.audio import Audio
 from systems.state import ITEMS, PRICES, QUESTS, SELL, State
-from ui import assets, atlas
+from ui import atlas
 from ui.joystick import Joystick
 from world import cave_map, living
 from world.plain_map import DOOR
@@ -67,6 +67,8 @@ class Game:
         self.big_font = pygame.font.Font(None, 28)
         self.texts = {}
         self.clock = pygame.time.Clock()
+        self._scaled_surfaces = {}
+        self._fade_surfaces = {}
         self.save_path = save_path or save.default_path()
         self.plain, self.camera, self.joystick = TileMap([p for _, p in PICKUPS.values()] + [f[1:] for f in FOES]
                                              + [p for _, p in living.OBJECTS.values()]), Camera(), Joystick()
@@ -561,6 +563,9 @@ class Game:
     def draw_enemy(self, e):
         c, cam = self.canvas, self.camera
         dying = e.hp <= 0
+        # Skip off-screen enemies before loading/animating their render sprite.
+        if not pygame.Rect(cam.x - 16, cam.y - 16, config.WIDTH + 32, config.HEIGHT + 32).collidepoint(e.x, e.y):
+            return
         if dying and e.dead_for >= 0.5:
             return
         x, y = round(e.x) - cam.x, round(e.y) - cam.y
@@ -568,7 +573,7 @@ class Game:
         if e.state == "attack" and e.cooldown > 0.8:  # lunge at the player
             x += 3 if self.player.x > e.x else -3
         name = e.kind.split()[-1].lower()
-        img = assets.frame(name, hop, 12)
+        img = None
         rect = pygame.Rect(x - 6, y - 5, 12, 10)
         if self.hi:
             dx, dy = self.player.x - e.x, self.player.y - e.y
@@ -581,38 +586,14 @@ class Game:
             if dying:  # squash flat
                 img = pygame.transform.scale(img, (32, max(1, int(32 * (1 - e.dead_for / 0.5)))))
             self.hi.blit(img, img.get_rect(center=(2 * x, 2 * y)))
-        elif img:
-            if self.player.x < e.x:
-                img = pygame.transform.flip(img, True, False)
-            if dying:  # squash flat
-                img = pygame.transform.scale(img, (12, max(1, int(10 * (1 - e.dead_for / 0.5)))))
-            c.blit(img, img.get_rect(center=(x, y)))
-        else:
-            c.fill(e.color, rect)
         if not dying:
             if e.flash:
                 pygame.draw.rect(c, (255, 255, 255), rect, 1)
             c.fill((220, 50, 50), (rect.x, rect.y - 3, 12 * e.hp // e.max_hp, 2))
 
     def draw_menu(self):
-        """Title screen built from the official sprites."""
-        c = self.canvas
-        if self.hi:  # the menu art is drawn underneath this overlay
-            c.fill((0, 0, 0, 0))
-            self.menu_title()
-            return
-        for y in range(0, config.HEIGHT, 4):  # dusk sky
-            c.fill((28 + y // 4, 40 + y // 2, 80 + y // 3), (0, y, config.WIDTH, 4))
-        grass, tree, water = (assets.image(n) for n in ("grass", "tree", "water"))
-        for x in range(0, config.WIDTH, 16):
-            for y in range(92, config.HEIGHT, 16):
-                c.blit(water if y > 150 and x > 140 else grass, (x, y))
-        for x, y in ((0, 92), (14, 108), (128, 92), (144, 108), (304, 92), (288, 108), (30, 92), (112, 92)):
-            c.blit(pygame.transform.scale(tree, (32, 32)), (x, y))
-        cave = assets.image("cave_entrance")
-        c.blit(cave, (52, 68))
-        hero = assets.frame("rookie", 0, 12)
-        c.blit(pygame.transform.scale(hero, (24, 32)), (72, 126))
+        """Draw the title screen using the atlas-backed menu background."""
+        self.canvas.fill((0, 0, 0, 0))
         self.menu_title()
 
     def menu_title(self):
@@ -629,6 +610,26 @@ class Game:
             self.text(label, rect.center, True)
         self.text(self.screen[0].split()[-1], (4, 168))
 
+    def scaled_surface(self, source, size):
+        """Scale into a reusable destination Surface instead of allocating every frame."""
+        alpha = bool(source.get_flags() & pygame.SRCALPHA)
+        key = (size, alpha)
+        target = self._scaled_surfaces.get(key)
+        if target is None:
+            flags = pygame.SRCALPHA if alpha else 0
+            target = self._scaled_surfaces[key] = pygame.Surface(size, flags, 32)
+        pygame.transform.scale(source, size, target)
+        return target
+
+    def fade_surface(self, size, alpha):
+        """Reuse the black fade layer; only its alpha changes during transitions."""
+        layer = self._fade_surfaces.get(size)
+        if layer is None:
+            layer = self._fade_surfaces[size] = pygame.Surface(size)
+            layer.fill((0, 0, 0))
+        layer.set_alpha(alpha)
+        return layer
+
     def draw(self):
         c, cam = self.canvas, self.camera
         # With the atlases the world is drawn on a 2x surface and `c` becomes a
@@ -637,14 +638,17 @@ class Game:
         if self.map.art:
             self.hi = self.hi_surface
             self.hi.fill((0, 0, 0))
-            self.hi.blit(self.map.art, (-2 * cam.x, -2 * cam.y))
+            source = pygame.Rect(2 * cam.x, 2 * cam.y, self.hi.get_width(), self.hi.get_height())
+            self.hi.blit(self.map.art, (0, 0), source)
             c.fill((0, 0, 0, 0))
-            self.effects.ground(c, self.map, cam)
-            self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+            if self.options["effects"] == "on":
+                self.effects.ground(c, self.map, cam)
+            self.hi.blit(self.scaled_surface(c, self.hi.get_size()), (0, 0))
             c.fill((0, 0, 0, 0))
         else:
             self.map.draw(c, cam)
-            self.effects.ground(c, self.map, cam)
+            if self.options["effects"] == "on":
+                self.effects.ground(c, self.map, cam)
 
         def box(pos, color, w=10, h=12):
             rect = pygame.Rect(0, 0, w, h)
@@ -653,19 +657,23 @@ class Game:
             return rect
 
         def sprite(name, pos, w=None, index=0):
+            # Reject clearly off-screen objects before atlas lookup or frame selection.
+            # The generous margin preserves large sprites that overlap the viewport.
+            centre = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
+            if not c.get_rect().inflate(128, 128).collidepoint(centre):
+                return None
             if self.hi:
                 if name in atlas.CHARACTERS:
                     img = atlas.character(name, "down", False, self.effects.clock)
                 else:
                     img = atlas.sprite("apple_small" if name == "apple" else name)
                 if img:
-                    at = [2 * (round(pos[0]) - cam.x), 2 * (round(pos[1]) - cam.y)]
-                    self.hi.blit(img, img.get_rect(center=at))
+                    rect = pygame.Rect(0, 0, max(1, img.get_width() // 2), max(1, img.get_height() // 2))
+                    rect.center = centre
+                    if rect.colliderect(c.get_rect()):
+                        self.hi.blit(img, img.get_rect(center=(2 * rect.centerx, 2 * rect.centery)))
                     return img
-            img = assets.frame(name, index, w) if w else assets.image(name)
-            if img:
-                c.blit(img, img.get_rect(center=(round(pos[0]) - cam.x, round(pos[1]) - cam.y)))
-            return img
+            return None
 
         plain = self.world == "plain"
         for pid, (item, pos) in PICKUPS.items():
@@ -706,14 +714,14 @@ class Game:
                 self.player.draw(c, cam, self.swing, self.hurt_time, fallen)
         if self.swing:
             pygame.draw.circle(c, (255, 255, 200), (round(self.player.x) - cam.x, round(self.player.y) - cam.y), 16, 1)
-        if plain:
+        if plain and self.options["effects"] == "on":
             self.effects.sky(c)
         c.fill((200, 50, 50), (4, 4, max(0, self.state.hp), 5))
         c.fill((220, 190, 60), (4, 11, int(self.stamina), 3))
         if self.hi:
             icons.append((atlas.sprite("coin_small"), (3, 17)))
         else:
-            c.blit(assets.image("gold") or self.font.render("G", False, (245, 205, 70)), (4, 17))
+            c.blit(atlas.sprite("gold"), (4, 17))
         self.text(str(self.state.gold), (14, 16))
         if self.note_time:
             self.text(self.note, (160, 30), True)
@@ -747,8 +755,6 @@ class Game:
                 item = next((k for k, v in ITEMS.items() if label.startswith(v[0] + " x")), None)
                 if item and self.hi and atlas.sprite(item):
                     icons.append((atlas.sprite(item), (rect.x + 1, rect.y + 2)))
-                elif item and assets.image(item):
-                    c.blit(assets.image(item), (rect.x + 2, rect.y + 6))
         if self.screen and self.screen[0].startswith(MENU):
             icons.clear()
         if self.hi:  # overlay, then atlas icons at their native size
@@ -761,14 +767,11 @@ class Game:
                 self.hi.blit(img, (2 * x, 2 * y))
             c = self.hi
         if self.fade and not self.death:
-            veil = pygame.Surface(c.get_size())
-            veil.fill((0, 0, 0))
-            veil.set_alpha(int(255 * self.fade / FADE))
-            c.blit(veil, (0, 0))
+            c.blit(self.fade_surface(c.get_size(), int(255 * self.fade / FADE)), (0, 0))
         view = controls.viewport(self.window.get_size(), self.options["scaling"])
         self.window.fill((0, 0, 0))
         # pygame.transform.scale is nearest-neighbour (no smoothing)
-        self.window.blit(pygame.transform.scale(c, view.size), view)
+        self.window.blit(self.scaled_surface(c, view.size), view)
         pygame.display.flip()
 
     def run(self):

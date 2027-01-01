@@ -2,8 +2,8 @@ import json
 import os
 
 CHOICES = {"master": [0, 25, 50, 75, 100], "music": [0, 25, 50, 75, 100], "sfx": [0, 25, 50, 75, 100],
-           "opacity": [40, 70, 100], "size": [22, 26, 32], "scaling": ["fit", "integer"], "audio": ["on", "off"]}
-DEFAULTS = {"master": 75, "music": 50, "sfx": 75, "opacity": 70, "size": 26, "scaling": "fit", "audio": "on"}
+           "opacity": [40, 70, 100], "size": [22, 26, 32], "scaling": ["fit", "integer"], "audio": ["on", "off"], "effects": ["on", "off"]}
+DEFAULTS = {"master": 75, "music": 50, "sfx": 75, "opacity": 70, "size": 26, "scaling": "fit", "audio": "on", "effects": "on"}
 
 
 def load(path):

@@ -100,6 +100,41 @@ class GameRules(unittest.TestCase):
         g.load()
         self.assertTrue(g.save_path.with_suffix(".bak").exists())
 
+    def test_render_surfaces_are_reused(self):
+        source = G.pygame.Surface((8, 8), G.pygame.SRCALPHA)
+        scaled = self.g.scaled_surface(source, (16, 16))
+        self.assertIs(scaled, self.g.scaled_surface(source, (16, 16)))
+        fade = self.g.fade_surface((16, 16), 100)
+        self.assertIs(fade, self.g.fade_surface((16, 16), 200))
+        self.assertEqual(fade.get_alpha(), 200)
+
+    def test_atlas_cells_are_cached(self):
+        sheet = G.pygame.Surface((8, 8), G.pygame.SRCALPHA)
+        old_sheets = G.atlas._sheets
+        key = ("test_cache", 1, 1, 3, 3)
+        old_cell = G.atlas._cells.pop(key, None)
+        try:
+            G.atlas._sheets = {"test_cache": sheet}
+            first = G.atlas.cell(*key)
+            second = G.atlas.cell(*key)
+            self.assertIs(first, second)
+        finally:
+            G.atlas._sheets = old_sheets
+            G.atlas._cells.pop(key, None)
+            if old_cell is not None:
+                G.atlas._cells[key] = old_cell
+
+    def test_effect_particles_update_in_place(self):
+        effects = G.living.Effects()
+        particles = [[10, 20, 0.1], [30, 40, 0.5]]
+        effects.dust = particles
+        player = self.g.player
+        player.moving = False
+        effects.update(0.2, player)
+        self.assertIs(effects.dust, particles)
+        self.assertEqual(len(effects.dust), 1)
+        self.assertAlmostEqual(effects.dust[0][2], 0.3)
+
     def test_every_screen_draws(self):
         for screen in (self.g.main_menu, self.g.pause, self.g.inventory, self.g.log, self.g.shop, self.g.close):
             screen()

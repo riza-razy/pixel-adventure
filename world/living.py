@@ -123,7 +123,15 @@ class Effects:
     def update(self, dt, player):
         self.clock += dt
         self.wait -= dt
-        self.dust = [[x, y, t - dt] for x, y, t in self.dust if t > dt]
+        # Compact the small particle pool in place; avoid a new list and
+        # per-particle list allocations on every frame.
+        alive = 0
+        for particle in self.dust:
+            particle[2] -= dt
+            if particle[2] > 0:
+                self.dust[alive] = particle
+                alive += 1
+        del self.dust[alive:]
         if player.moving and self.wait <= 0 and len(self.dust) < 12:
             self.wait = 0.12
             self.dust.append([player.x, player.y + 7, 0.4])
@@ -139,8 +147,11 @@ class Effects:
                 elif tile == "." and (col * 7 + row * 13) % 11 == 0:
                     sway = int(math.sin(self.clock * 2 + col))
                     surface.fill((130, 200, 100), (x + 6 + sway, y + 6, 1, 4))
+        view = pygame.Rect(0, 0, config.WIDTH, config.HEIGHT)
         for x, y, _ in self.dust:
-            surface.fill((200, 180, 130), (round(x) - cam.x, round(y) - cam.y, 2, 2))
+            px, py = round(x) - cam.x, round(y) - cam.y
+            if view.collidepoint(px, py):
+                surface.fill((200, 180, 130), (px, py, 2, 2))
 
     def sky(self, surface):
         for i in range(8):  # drifting leaves
