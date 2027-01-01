@@ -592,23 +592,8 @@ class Game:
             c.fill((220, 50, 50), (rect.x, rect.y - 3, 12 * e.hp // e.max_hp, 2))
 
     def draw_menu(self):
-        """Title screen built from the official sprites."""
-        c = self.canvas
-        c.fill((0, 0, 0, 0))
-        self.menu_title()
-        return
-        for y in range(0, config.HEIGHT, 4):  # dusk sky
-            c.fill((28 + y // 4, 40 + y // 2, 80 + y // 3), (0, y, config.WIDTH, 4))
-        grass, tree, water = (assets.image(n) for n in ("grass", "tree", "water"))
-        for x in range(0, config.WIDTH, 16):
-            for y in range(92, config.HEIGHT, 16):
-                c.blit(water if y > 150 and x > 140 else grass, (x, y))
-        for x, y in ((0, 92), (14, 108), (128, 92), (144, 108), (304, 92), (288, 108), (30, 92), (112, 92)):
-            c.blit(pygame.transform.scale(tree, (32, 32)), (x, y))
-        cave = assets.image("cave_entrance")
-        c.blit(cave, (52, 68))
-        hero = assets.frame("rookie", 0, 12)
-        c.blit(pygame.transform.scale(hero, (24, 32)), (72, 126))
+        """Draw the title screen using the atlas-backed menu background."""
+        self.canvas.fill((0, 0, 0, 0))
         self.menu_title()
 
     def menu_title(self):
