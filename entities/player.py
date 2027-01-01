@@ -58,22 +58,8 @@ class Player:
         return self.faced[key]
 
     def draw(self, surface, camera, attack=0, hurt=0, fallen=0):
-        dx, dy = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}[self.facing]
-        img = self.image()
-        x, y = round(self.x) - camera.x, round(self.y) - camera.y
-        if attack:  # lunge and thrust the blade
-            x, y = x + dx * 2, y + dy * 2
-        if hurt:  # red tint and shake
-            img = img.copy()
-            img.fill((255, 90, 90), special_flags=pygame.BLEND_RGB_MULT)
-            x += 1 if int(hurt * 30) % 2 else -1
-        if fallen:
-            img = pygame.transform.rotate(img, 90 * min(1.0, fallen * 1.5))
-            surface.blit(img, img.get_rect(center=(x, y)))
-            return
-        surface.blit(img, (x - 6, y - 8))
-        if attack:
-            pygame.draw.line(surface, (240, 240, 250), (x + dx * 6, y + dy * 8), (x + dx * 14, y + dy * 16), 2)
+        """Draw through the atlas-only renderer."""
+        self.draw_atlas(surface, camera, attack, hurt, fallen)
 
     def draw_atlas(self, surface, camera, attack=0, hurt=0, fallen=0):
         dx, dy = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}[self.facing]
