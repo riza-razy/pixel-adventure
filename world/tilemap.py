@@ -1,6 +1,6 @@
 import pygame
 import config
-from ui import assets, atlas
+from ui import atlas
 from world.plain_map import GRID
 
 T = 16
@@ -22,42 +22,17 @@ class TileMap:
         self.cols, self.rows = len(g[0]), len(g)
         self.size = (self.cols * T, self.rows * T)
         old = [(x, y) for y, row in enumerate(g) for x, k in enumerate(row) if k == "o"]
-        self.pictures = []  # (surface, position) drawn over the tiles
-        if old:
-            self.pictures.append((self._old_house(), self._corner(old)))
-        door = [(x, y) for y, row in enumerate(g) for x, k in enumerate(row) if k == "e"]
-        if door and assets.image("cave_entrance"):
-            self.pictures.append((assets.image("cave_entrance"), self._corner(door)))
-        house = assets.image("house")
-        if house:
-            done = set()
-            for y, row in enumerate(g):
-                for x, k in enumerate(row):
-                    if k == "h" and (x, y) not in done:
-                        done |= {(x + i, y + j) for i in range(4) for j in range(3)}
-                        self.pictures.append((self._house(house), (x * T, y * T)))
         for px, py in clear:  # no tree may trap an item or monster
             for y in range(int(py // T) - 1, int(py // T) + 2):
                 for x in range(int(px // T) - 1, int(px // T) + 2):
                     if g[y][x] == "t" and 0 < x < COLS - 1 and 0 < y < ROWS - 1:
                         g[y][x] = "."
-        names = dict(zip(".=wtrhbfcx", ("grass", "dirt", "water", "tree", "rock", "house",
-                                        "bush", "flower", "stone", "cavewall")))
-        self.cache = {k: assets.image("stone" if k == "e" else names.get(k, "")) or self._tile(base, detail, k)
-                      for k, (base, detail, _) in TILES.items()}
-        rock, grass, stone = (assets.image(n) for n in ("rock", "grass", "stone"))
-        if rock and grass and stone:  # the official rock, without its grass backing
-            self.cache["q"] = stone.copy()
-            for x in range(T):
-                for y in range(T):
-                    if rock.get_at((x, y)) != grass.get_at((x, y)):
-                        self.cache["q"].set_at((x, y), rock.get_at((x, y)))
-        self.art = None
-        if atlas.load():
-            self.art = atlas.render_map(g)
-            if old:  # no ruined house in the atlases: keep the drawn one
-                x, y = self._corner(old)
-                self.art.blit(pygame.transform.scale(self._old_house(), (8 * T, 6 * T)), (2 * x, 2 * y))
+        if not atlas.load():
+            raise RuntimeError("Greenwood atlas files could not be loaded")
+        self.art = atlas.render_map(g)
+        if old:  # preserve the existing ruined-house artwork
+            x, y = self._corner(old)
+            self.art.blit(pygame.transform.scale(self._old_house(), (8 * T, 6 * T)), (2 * x, 2 * y))
         self.mini = pygame.Surface((self.cols, self.rows))
         for y, row in enumerate(g):
             for x, k in enumerate(row):
