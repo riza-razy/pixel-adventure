@@ -8,7 +8,7 @@ from core import game as G
 from tests import worlds
 from systems import save
 from systems.state import ITEMS
-from ui import assets
+from ui import atlas
 from world import living
 
 
@@ -21,10 +21,17 @@ class V4(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def test_assets_load(self):
-        names = [n.lower() for n in G.NPCS] + [k.split()[-1].lower() for k, _, _ in G.FOES] + list(ITEMS)
-        for name in names + ["rookie", "grass", "water", "chest", "chest_open", "board"]:
-            self.assertIsNotNone(assets.image(name), name)
+    def test_atlas_assets_load(self):
+        self.assertTrue(atlas.load())
+        characters = ([n.lower() for n in G.NPCS]
+                      + [k.split()[-1].lower() for k, _, _ in G.FOES]
+                      + ["rookie"])
+        for name in characters:
+            self.assertIn(name, atlas.CHARACTERS)
+        for name in list(ITEMS) + ["chest", "chest_open", "board", "tree", "bush",
+                                   "flower", "boulder", "cave_entrance", "sign"]:
+            self.assertIn(name, atlas.SPRITES)
+            self.assertIsNotNone(atlas.sprite(name), name)
 
     def test_every_side_quest_can_finish(self):
         g, s = self.g, self.g.state
