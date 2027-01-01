@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pygame
 from core import game as G
 from systems import save
-from ui import assets
+from ui import atlas
 
 
 class V5(unittest.TestCase):
@@ -52,8 +52,13 @@ class V5(unittest.TestCase):
         self.g.draw()
 
     def test_release_assets(self):
-        self.assertEqual(assets.image("icon").get_size(), (512, 512))
-        self.assertIsNotNone(assets.image("presplash"))
+        root = Path(__file__).resolve().parent.parent
+        icon = pygame.image.load(str(root / "assets" / "branding" / "greenwood_chronicles_icon.png"))
+        splash = root / "assets" / "atlas" / "greenwood_splash_1920x1080.png"
+        self.assertEqual(icon.get_size(), (512, 512))
+        self.assertTrue(splash.is_file())
+        self.assertTrue(atlas.load())
+        self.assertEqual(set(atlas._sheets), set(atlas.FILES))
 
     def test_long_session(self):
         for i in range(3000):
