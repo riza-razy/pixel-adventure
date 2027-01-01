@@ -9,7 +9,7 @@ from entities.player import Player
 from systems import save, settings
 from systems.audio import Audio
 from systems.state import ITEMS, PRICES, QUESTS, SELL, State
-from ui import assets, atlas
+from ui import atlas
 from ui.joystick import Joystick
 from world import cave_map, living
 from world.plain_map import DOOR
@@ -573,7 +573,7 @@ class Game:
         if e.state == "attack" and e.cooldown > 0.8:  # lunge at the player
             x += 3 if self.player.x > e.x else -3
         name = e.kind.split()[-1].lower()
-        img = assets.frame(name, hop, 12)
+        img = None
         rect = pygame.Rect(x - 6, y - 5, 12, 10)
         if self.hi:
             dx, dy = self.player.x - e.x, self.player.y - e.y
@@ -586,14 +586,6 @@ class Game:
             if dying:  # squash flat
                 img = pygame.transform.scale(img, (32, max(1, int(32 * (1 - e.dead_for / 0.5)))))
             self.hi.blit(img, img.get_rect(center=(2 * x, 2 * y)))
-        elif img:
-            if self.player.x < e.x:
-                img = pygame.transform.flip(img, True, False)
-            if dying:  # squash flat
-                img = pygame.transform.scale(img, (12, max(1, int(10 * (1 - e.dead_for / 0.5)))))
-            c.blit(img, img.get_rect(center=(x, y)))
-        else:
-            c.fill(e.color, rect)
         if not dying:
             if e.flash:
                 pygame.draw.rect(c, (255, 255, 255), rect, 1)
@@ -602,10 +594,9 @@ class Game:
     def draw_menu(self):
         """Title screen built from the official sprites."""
         c = self.canvas
-        if self.hi:  # the menu art is drawn underneath this overlay
-            c.fill((0, 0, 0, 0))
-            self.menu_title()
-            return
+        c.fill((0, 0, 0, 0))
+        self.menu_title()
+        return
         for y in range(0, config.HEIGHT, 4):  # dusk sky
             c.fill((28 + y // 4, 40 + y // 2, 80 + y // 3), (0, y, config.WIDTH, 4))
         grass, tree, water = (assets.image(n) for n in ("grass", "tree", "water"))
@@ -697,12 +688,7 @@ class Game:
                     if rect.colliderect(c.get_rect()):
                         self.hi.blit(img, img.get_rect(center=(2 * rect.centerx, 2 * rect.centery)))
                     return img
-            img = assets.frame(name, index, w) if w else assets.image(name)
-            if img:
-                rect = img.get_rect(center=centre)
-                if rect.colliderect(c.get_rect()):
-                    c.blit(img, rect)
-            return img
+            return None
 
         plain = self.world == "plain"
         for pid, (item, pos) in PICKUPS.items():
@@ -750,7 +736,7 @@ class Game:
         if self.hi:
             icons.append((atlas.sprite("coin_small"), (3, 17)))
         else:
-            c.blit(assets.image("gold") or self.font.render("G", False, (245, 205, 70)), (4, 17))
+            c.blit(atlas.sprite("gold"), (4, 17))
         self.text(str(self.state.gold), (14, 16))
         if self.note_time:
             self.text(self.note, (160, 30), True)
@@ -784,8 +770,6 @@ class Game:
                 item = next((k for k, v in ITEMS.items() if label.startswith(v[0] + " x")), None)
                 if item and self.hi and atlas.sprite(item):
                     icons.append((atlas.sprite(item), (rect.x + 1, rect.y + 2)))
-                elif item and assets.image(item):
-                    c.blit(assets.image(item), (rect.x + 2, rect.y + 6))
         if self.screen and self.screen[0].startswith(MENU):
             icons.clear()
         if self.hi:  # overlay, then atlas icons at their native size
