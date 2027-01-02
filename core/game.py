@@ -644,8 +644,13 @@ class Game:
         self.hi, icons = None, []
         if self.map.art:
             self.hi = self.hi_surface
-            self.hi.fill((0, 0, 0))
             source = pygame.Rect(2 * cam.x, 2 * cam.y, self.hi.get_width(), self.hi.get_height())
+            # A fully covered viewport needs no clear: the map blit replaces every pixel.
+            # Clear only at world edges, where part of the viewport lies outside the map.
+            if (source.left < 0 or source.top < 0 or
+                    source.right > self.map.art.get_width() or
+                    source.bottom > self.map.art.get_height()):
+                self.hi.fill((0, 0, 0))
             self.hi.blit(self.map.art, (0, 0), source)
             c.fill((0, 0, 0, 0))
             if self.options["effects"] == "on":
