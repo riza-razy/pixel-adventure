@@ -521,7 +521,7 @@ class Game:
             if found:
                 self.notify(f"Ditemukan: {found}")
                 self.autosave()
-            self.effects.update(dt, p)
+            self.effects.update(dt, p, self.options["effects"] == "on")
             self.hurt_time = max(0, self.hurt_time - dt)
             for e in self.local_enemies():
                 hit = e.update(dt, p.x, p.y, self.map.blocked)
@@ -584,7 +584,7 @@ class Game:
             facing = ("right" if dx > 0 else "left") if abs(dx) > abs(dy) else ("down" if dy > 0 else "up")
             img = atlas.character(name, facing, not dying, self.effects.clock)
             if dying:  # squash flat
-                img = pygame.transform.scale(img, (32, max(1, int(32 * (1 - e.dead_for / 0.5)))))
+                img = self.scaled_surface(img, (32, max(1, int(32 * (1 - e.dead_for / 0.5)))))
             self.hi.blit(img, img.get_rect(center=(2 * x, 2 * y)))
         if not dying:
             if e.flash:
@@ -759,10 +759,10 @@ class Game:
             icons.clear()
         if self.hi:  # overlay, then atlas icons at their native size
             if not (self.screen and self.screen[0].startswith(MENU)):
-                self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+                self.hi.blit(self.scaled_surface(c, self.hi.get_size()), (0, 0))
             else:
                 self.hi.blit(atlas_menu(self.hi.get_size()), (0, 0))
-                self.hi.blit(pygame.transform.scale(c, self.hi.get_size()), (0, 0))
+                self.hi.blit(self.scaled_surface(c, self.hi.get_size()), (0, 0))
             for img, (x, y) in icons:
                 self.hi.blit(img, (2 * x, 2 * y))
             c = self.hi

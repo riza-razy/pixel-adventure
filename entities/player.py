@@ -23,6 +23,7 @@ class Player:
         self.moving = False
         self.facing = "down"
         self.faced = {}
+        self._hurt_images = {}
 
     def update(self, dt, dx, dy, blocked=None):
         moving = dx != 0 or dy != 0
@@ -68,8 +69,12 @@ class Player:
         if attack:  # lunge; the sword is part of the sprite
             x, y = x + dx * 4, y + dy * 4
         if hurt:
-            img = img.copy()
-            img.fill((255, 90, 90), special_flags=pygame.BLEND_RGB_MULT)
+            key = id(img)
+            if key not in self._hurt_images:
+                hurt_img = img.copy()
+                hurt_img.fill((255, 90, 90), special_flags=pygame.BLEND_RGB_MULT)
+                self._hurt_images[key] = hurt_img
+            img = self._hurt_images[key]
             x += 2 if int(hurt * 30) % 2 else -2
         if fallen:
             img = pygame.transform.rotate(img, 90 * min(1.0, fallen * 1.5))

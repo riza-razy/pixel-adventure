@@ -120,8 +120,12 @@ class Effects:
         self.shade = pygame.Surface((config.WIDTH, config.HEIGHT), pygame.SRCALPHA)
         self.clock, self.dust, self.wait = 0.0, [], 0.0
 
-    def update(self, dt, player):
+    def update(self, dt, player, enabled=True):
         self.clock += dt
+        if not enabled:
+            self.dust.clear()
+            self.wait = 0.0
+            return
         self.wait -= dt
         # Compact the small particle pool in place; avoid a new list and
         # per-particle list allocations on every frame.

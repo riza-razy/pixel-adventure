@@ -1,5 +1,6 @@
 import os, sys, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -108,6 +109,34 @@ class GameRules(unittest.TestCase):
         self.assertIs(fade, self.g.fade_surface((16, 16), 200))
         self.assertEqual(fade.get_alpha(), 200)
 
+    def test_draw_scales_into_reused_surfaces(self):
+        self.g.draw()
+        self.g.main_menu()
+        self.g.draw()
+        transform_scale = G.pygame.transform.scale
+        with patch.object(G.pygame.transform, "scale", wraps=transform_scale) as scale:
+            self.g.draw()
+        self.assertTrue(scale.called)
+        self.assertTrue(all(len(call.args) >= 3 for call in scale.call_args_list))
+
+    def test_dying_enemy_scales_into_reused_surface(self):
+        enemy = self.g.enemies[0]
+        enemy.hp, enemy.dead_for, enemy.state = 0, 0.25, "dead"
+        self.g.draw()
+        transform_scale = G.pygame.transform.scale
+        with patch.object(G.pygame.transform, "scale", wraps=transform_scale) as scale:
+            self.g.draw()
+        self.assertTrue(scale.called)
+        self.assertTrue(all(len(call.args) >= 3 for call in scale.call_args_list))
+
+    def test_player_hurt_sprite_is_cached(self):
+        player = self.g.player
+        source = G.atlas.character("rookie", player.facing, player.moving, player.time)
+        player.draw_atlas(self.g.hi_surface, self.g.camera, hurt=0.2)
+        hurt_image = player._hurt_images[id(source)]
+        player.draw_atlas(self.g.hi_surface, self.g.camera, hurt=0.1)
+        self.assertIs(player._hurt_images[id(source)], hurt_image)
+
     def test_atlas_cells_are_cached(self):
         sheet = G.pygame.Surface((8, 8), G.pygame.SRCALPHA)
         old_sheets = G.atlas._sheets
@@ -134,6 +163,14 @@ class GameRules(unittest.TestCase):
         self.assertIs(effects.dust, particles)
         self.assertEqual(len(effects.dust), 1)
         self.assertAlmostEqual(effects.dust[0][2], 0.3)
+
+    def test_effects_off_skips_particles_but_keeps_clock(self):
+        self.g.options["effects"] = "off"
+        self.g.effects.dust.append([10, 20, 0.5])
+        self.g.joystick.dx = 1
+        self.g.update(0.2)
+        self.assertEqual(self.g.effects.dust, [])
+        self.assertAlmostEqual(self.g.effects.clock, 0.2)
 
     def test_every_screen_draws(self):
         for screen in (self.g.main_menu, self.g.pause, self.g.inventory, self.g.log, self.g.shop, self.g.close):
