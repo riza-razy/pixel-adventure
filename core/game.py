@@ -657,6 +657,9 @@ class Game:
             if self.options["effects"] == "on":
                 self.effects.ground(c, self.map, cam)
 
+        visible_rect = c.get_rect()
+        sprite_bounds = visible_rect.inflate(128, 128)
+
         def box(pos, color, w=10, h=12):
             rect = pygame.Rect(0, 0, w, h)
             rect.center = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
@@ -664,10 +667,9 @@ class Game:
             return rect
 
         def sprite(name, pos, w=None, index=0):
-            # Reject clearly off-screen objects before atlas lookup or frame selection.
-            # The generous margin preserves large sprites that overlap the viewport.
+            # Reuse the precomputed camera bounds; cull before atlas lookup.
             centre = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
-            if not c.get_rect().inflate(128, 128).collidepoint(centre):
+            if not sprite_bounds.collidepoint(centre):
                 return None
             if self.hi:
                 if name in atlas.CHARACTERS:
@@ -702,11 +704,17 @@ class Game:
             elif kind != "door" and not (kind == "herb" and used):  # houses already show a door
                 sprite(kind, pos)
         if plain:
-            r = box(living.BOARD, (130, 90, 50), 10, 10)
-            sprite("board", living.BOARD)
-            if any(self.state.quests.get(k) != "Completed" for k in living.SIDE):
-                self.text("?", (r.centerx, r.y - 5), True)
+            board_centre = (round(living.BOARD[0]) - cam.x, round(living.BOARD[1]) - cam.y)
+            board_rect = pygame.Rect(0, 0, 10, 10)
+            board_rect.center = board_centre
+            if sprite_bounds.collidepoint(board_centre):
+                sprite("board", living.BOARD)
+                if any(self.state.quests.get(k) != "Completed" for k in living.SIDE):
+                    self.text("?", (board_rect.centerx, board_rect.y - 5), True)
             for name, (pos, color) in NPCS.items():
+                centre = (round(pos[0]) - cam.x, round(pos[1]) - cam.y)
+                if not sprite_bounds.collidepoint(centre):
+                    continue
                 r = box(pos, color) if not sprite(name.lower(), pos, 12) else pygame.Rect(
                     pos[0] - cam.x - 5, pos[1] - cam.y - 7, 10, 12)
                 mark = name == "Elder" and any(self.state.status(q) != "Completed" for q in QUESTS)
