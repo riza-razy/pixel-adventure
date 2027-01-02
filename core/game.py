@@ -1,5 +1,6 @@
 import math
 import os
+import time
 import pygame
 import config
 from core import input as controls
@@ -67,6 +68,12 @@ class Game:
         self.big_font = pygame.font.Font(None, 28)
         self.texts = {}
         self.clock = pygame.time.Clock()
+        # Opt-in frame timing; disabled in normal builds and does not alter gameplay.
+        self.profile_frames = os.environ.get("GREENWOOD_PROFILE") == "1"
+        self.profile_count = 0
+        self.profile_update_ms = 0.0
+        self.profile_draw_ms = 0.0
+        self.profile_total_ms = 0.0
         self._scaled_surfaces = {}
         self._fade_surfaces = {}
         self.save_path = save_path or save.default_path()
@@ -779,6 +786,28 @@ class Game:
             dt = min(self.clock.tick(config.FPS) / 1000, config.MAX_DT)
             for event in pygame.event.get():
                 self.handle(event)
-            self.update(dt)
-            self.draw()
+            if self.profile_frames:
+                started = time.perf_counter()
+                self.update(dt)
+                updated = time.perf_counter()
+                self.draw()
+                finished = time.perf_counter()
+                self.profile_update_ms += (updated - started) * 1000
+                self.profile_draw_ms += (finished - updated) * 1000
+                self.profile_total_ms += (finished - started) * 1000
+                self.profile_count += 1
+                if self.profile_count >= 300:
+                    n = self.profile_count
+                    print(
+                        "GREENWOOD_PROFILE frames={} avg_update_ms={:.3f} avg_draw_ms={:.3f} avg_game_ms={:.3f} fps_cap={}".format(
+                            n, self.profile_update_ms / n, self.profile_draw_ms / n,
+                            self.profile_total_ms / n, config.FPS
+                        ),
+                        flush=True,
+                    )
+                    self.profile_count = 0
+                    self.profile_update_ms = self.profile_draw_ms = self.profile_total_ms = 0.0
+            else:
+                self.update(dt)
+                self.draw()
         pygame.quit()
